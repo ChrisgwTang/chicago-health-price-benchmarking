@@ -1,0 +1,34 @@
+{
+ "blobs": [
+  {
+   "name": "2026-11-01_UMR--Inc-_Third-Party-Administrator_1_NIELSEN--HINGE-HEALTH--PROG--TNT--OSHI---SPR-DCI_HARVARD-PILGRIM---CHOICE-PLUS-TRAVEL-SAG2_1_-NIE_NECS_in-network-rates.json.gz",
+   "downloadUrl": "https://transparency-in-coverage.uhc.com/api/v1/uhc/blobs/download/2026-11-01/2026-11-01_UMR--Inc-_Third-Party-Administrator_1_NIELSEN--HINGE-HEALTH--PROG--TNT--OSHI---SPR-DCI_HARVARD-PILGRIM---CHOICE-PLUS-TRAVEL-SAG2_1_-NIE_NECS_in-network-rates.json.gz",
+   "size": 15500228780
+  },
+  {
+   "name": "2026-11-01_UMR--Inc-_Third-Party-Administrator_1_HARVARD-PILGRIM-PPO_1_PHC3_in-network-rates.json.gz",
+   "downloadUrl": "https://transparency-in-coverage.uhc.com/api/v1/uhc/blobs/download/2026-11-01/2026-11-01_UMR--Inc-_Third-Party-Administrator_1_HARVARD-PILGRIM-PPO_1_PHC3_in-network-rates.json.gz",
+   "size": 15499379326
+  },
+  {
+   "name": "2026-11-01_UMR--Inc-_Third-Party-Administrator_1_NIELSEN--HINGE-HEALTH--PROG--TNT--OSHI---SPR-DCI_HARVARD-PILGRIM-PPO_1_-NIE_PHC3_in-network-rates.json.gz",
+   "downloadUrl": "https://transparency-in-coverage.uhc.com/api/v1/uhc/blobs/download/2026-11-01/2026-11-01_UMR--Inc-_Third-Party-Administrator_1_NIELSEN--HINGE-HEALTH--PROG--TNT--OSHI---SPR-DCI_HARVARD-PILGRIM-PPO_1_-NIE_PHC3_in-network-rates.json.gz",
+   "size": 15499269039
+  },
+  {
+   "name": "2026-11-01_.HS-MANAGEMENT-COMPANY,-INC.-GROUP-BENEFIT-PLAN_.HS-MANAGEMENT-COMPANY,-INC.-GROUP-BENEFIT-PLAN_allowed-amounts.json.gz",
+   "downloadUrl": "https://transparency-in-coverage.uhc.com/api/v1/uhc/blobs/download/2026-11-01/2026-11-01_.HS-MANAGEMENT-COMPANY,-INC.-GROUP-BENEFIT-PLAN_.HS-MANAGEMENT-COMPANY,-INC.-GROUP-BENEFIT-PLAN_allowed-amounts.json.gz",
+   "size": 172
+  },
+  {
+   "name": "2026-11-01_1-800-RADIATOR-OF-DALLAS-FORT-WORTH-LLC_index.json",
+   "downloadUrl": "https://transparency-in-coverage.uhc.com/api/v1/uhc/blobs/download/2026-11-01/2026-11-01_1-800-RADIATOR-OF-DALLAS-FORT-WORTH-LLC_index.json",
+   "size": 2295
+  },
+  {
+   "name": "2026-11-01_UMR--Inc-_Third-Party-Administrator_1_NIELSEN--HINGE-HEALTH--PROG--TNT--OSHI---SPR-DCI_HARVARD-PILGRIM---CHOICE-PLUS-TRAVEL-SAG2_1_-NIE_NECS_in-network-rates.json.gz",
+   "downloadUrl": "https://transparency-in-coverage.uhc.com/api/v1/uhc/blobs/download/2026-11-01/2026-11-01_UMR--Inc-_Third-Party-Administrator_1_NIELSEN--HINGE-HEALTH--PROG--TNT--OSHI---SPR-DCI_HARVARD-PILGRIM---CHOICE-PLUS-TRAVEL-SAG2_1_-NIE_NECS_in-network-rates.json.gz",
+   "size": 15500228780
+  }
+ ]
+}

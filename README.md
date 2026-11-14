@@ -63,25 +63,31 @@ Requires Python 3.11.
 ```bash
 git clone <repo-url> && cd <repo>
 python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
 cp .env.example .env        # then fill in your own credentials
+pytest -q
 ```
+
+**Landing data:** see [docs/ingest_runbook.md](docs/ingest_runbook.md) for GCP setup
+(`infra/`) and the overnight download (`python -m ingest inventory | select | download`).
 
 All secrets are read from environment variables (`os.environ`). Never commit `.env`,
 service-account keys, or anything under `data/`.
 
 ## Repository layout
 
-Planned. Folders are added as each stage lands.
+Folders marked (planned) are added as each stage lands.
 
 ```
-ingest/        download + land raw files in GCS
-parse/         streaming TiC parser
-ops_sql/       Cloud SQL schema + mapping/audit transactions
-warehouse/     Snowflake DDL, MERGE loads, SCD2, reconciliation
-app/           Streamlit dashboard
-mcp/           MCP server for exploration with Claude
+ingest/        inventory snapshots, batch selection, streaming download to GCS
+infra/         GCP setup scripts (bucket, lifecycle, service account, VM)
+parse/         streaming TiC parser (planned)
+ops_sql/       Cloud SQL schema + mapping/audit transactions (planned)
+warehouse/     Snowflake DDL, MERGE loads, SCD2, reconciliation (planned)
+app/           Streamlit dashboard (planned)
+mcp/           MCP server for exploration with Claude (planned)
 tests/         pytest, with saved fixtures in tests/fixtures/
-docs/          data dictionaries
+docs/          runbooks and data dictionaries
 data/          local raw/silver outputs (git-ignored)
 ```
 

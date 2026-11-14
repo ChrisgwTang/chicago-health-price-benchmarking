@@ -1,0 +1,76 @@
+{
+ "reporting_entity_name": "Blue Cross and Blue Shield of Illinois",
+ "reporting_entity_type": "third-party administrator",
+ "version": "3.5.5 da7274cefa5e89ee65b0868bb5c324bbcbf47e60",
+ "last_updated_on": "2026-10-20",
+ "reporting_structure": [
+  {
+   "reporting_plans": [
+    {
+     "plan_name": "211879 2 PPO+ HSA_VVP",
+     "plan_sponsor_name": "POWER SOLUTIONS INTERNATIONAL, INC.",
+     "issuer_name": "Blue Cross and Blue Shield of Illinois",
+     "plan_id_type": "EIN",
+     "plan_id": "33-0963637",
+     "plan_market_type": "group"
+    }
+   ],
+   "in_network_files": [
+    {
+     "description": "IN KY MO OH WI Blue Access in-network file 26 of 31",
+     "location": "https://bcbsil.mrf.bcbs.com/2026-11_131_17B0_in-network-rates_26_of_31.json.gz?&Expires=1797861651&Signature=FIXTURE&Key-Pair-Id=FIXTURE"
+    },
+    {
+     "description": "AL Preferred Care in-network file 21 of 29",
+     "location": "https://bcbsil.mrf.bcbs.com/2026-11_510_01B0_in-network-rates_21_of_29.json.gz?&Expires=1797861651&Signature=FIXTURE&Key-Pair-Id=FIXTURE"
+    },
+    {
+     "description": "IN KY MO OH WI Blue Access in-network file 29 of 31",
+     "location": "https://bcbsil.mrf.bcbs.com/2026-11_131_17B0_in-network-rates_29_of_31.json.gz?&Expires=1797861651&Signature=FIXTURE&Key-Pair-Id=FIXTURE"
+    }
+   ],
+   "allowed_amount_file": [
+    {
+     "description": "PPO Participating Provider Options allowed amount file",
+     "location": "https://app0004702110a5prdnc868.blob.core.windows.net/output/2026-10-13_Blue-Cross-and-Blue-Shield-of-Illinois_PPO-Participating-Provider-Options_330963637_allowed-amounts.json.gz"
+    }
+   ]
+  },
+  {
+   "reporting_plans": [
+    {
+     "plan_name": "H00232 5 HMO UFM20 MET ST",
+     "plan_sponsor_name": "POWER SOLUTIONS INTERNATIONAL, INC.",
+     "issuer_name": "Blue Cross and Blue Shield of Illinois",
+     "plan_id_type": "EIN",
+     "plan_id": "33-0963637",
+     "plan_market_type": "group"
+    }
+   ],
+   "in_network_files": [
+    {
+     "description": "HMO Illinois C1X HMO Standard and Advocate Health in-network file",
+     "location": "https://app0004702110a5prdnc868.blob.core.windows.net/output/2026-10-12_Blue-Cross-and-Blue-Shield-of-Illinois_HMO-Illinois-HMO-C1X-IL-HMO-Standard-Advocate-Health_in-network-rates.json.gz?&Expires=1797861651&Signature=FIXTURE&Key-Pair-Id=FIXTURE"
+    },
+    {
+     "description": "HMO Illinois C1X HMO Non-Standard in-network file",
+     "location": "https://app0004702110a5prdnc868.blob.core.windows.net/output/2026-10-12_Blue-Cross-and-Blue-Shield-of-Illinois_HMO-Illinois-HMO-C1X-IL-HMO-Non-Standard_in-network-rates.json.gz?&Expires=1797861651&Signature=FIXTURE&Key-Pair-Id=FIXTURE"
+    },
+    {
+     "description": "HMO Illinois in-network file",
+     "location": "https://app0004702110a5prdnc868.blob.core.windows.net/output/2026-10-14_Blue-Cross-and-Blue-Shield-of-Illinois_HMO-Illinois_in-network-rates.json.gz?&Expires=1797861651&Signature=FIXTURE&Key-Pair-Id=FIXTURE"
+    },
+    {
+     "description": "IN KY MO OH WI Blue Access in-network file 26 of 31",
+     "location": "https://bcbsil.mrf.bcbs.com/2026-11_131_17B0_in-network-rates_26_of_31.json.gz?&Expires=1797861651&Signature=FIXTURE&Key-Pair-Id=FIXTURE"
+    }
+   ],
+   "allowed_amount_file": [
+    {
+     "description": "HMO Illinois allowed amount file",
+     "location": "https://app0004702110a5prdnc868.blob.core.windows.net/output/2026-10-13_Blue-Cross-and-Blue-Shield-of-Illinois_HMO-Illinois_330963637_allowed-amounts.json.gz"
+    }
+   ]
+  }
+ ]
+}
