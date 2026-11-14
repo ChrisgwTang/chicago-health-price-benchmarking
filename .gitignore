@@ -1,0 +1,24 @@
+# Secrets
+.env
+*.env
+!.env.example
+credentials/
+*service-account*.json
+*.pem
+*.p8
+
+# Data (raw pulls and outputs are never committed)
+data/
+*.json.gz
+*.parquet
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# OS / Office
+.DS_Store
+~$*
