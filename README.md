@@ -81,8 +81,7 @@ warehouse/     Snowflake DDL, MERGE loads, SCD2, reconciliation
 app/           Streamlit dashboard
 mcp/           MCP server for exploration with Claude
 tests/         pytest, with saved fixtures in tests/fixtures/
-docs/          data dictionaries, proposal
-checkin/       Week 8 check-in slides
+docs/          data dictionaries
 data/          local raw/silver outputs (git-ignored)
 ```
 
