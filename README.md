@@ -66,7 +66,8 @@ release × negotiated_type × billing_class × place of service × modifiers.
 |---|---|
 | Ingest: inventory snapshot, batch selection, streaming download to GCS | built; 22 tests pass; live run verified to a local folder |
 | GCP infrastructure scripts (`infra/`) | written; not yet run against the team project |
-| Parser, NPPES resolution, Cloud SQL, Snowflake, Streamlit, MCP | planned |
+| Cloud SQL ops store (`ops_sql/`): 5-table schema, download-log loader + reconciliation, audited mapping updates | built; tests pass against Postgres 16; runbook in [docs/ops_sql_runbook.md](docs/ops_sql_runbook.md) |
+| Parser, NPPES resolution, Snowflake, Streamlit, MCP | planned |
 
 ## Local setup
 
@@ -147,7 +148,7 @@ Folders marked (planned) are added as each stage lands.
 ingest/        inventory snapshots, batch selection, streaming download to GCS
 infra/         GCP setup scripts (bucket, lifecycle, service account, VM)
 parse/         streaming TiC parser (planned)
-ops_sql/       Cloud SQL schema + mapping/audit transactions (planned)
+ops_sql/       Cloud SQL schema, download-log loader, mapping/audit transactions
 warehouse/     Snowflake DDL, MERGE loads, SCD2, reconciliation (planned)
 app/           Streamlit dashboard (planned)
 mcp/           MCP server for exploration with Claude (planned)
