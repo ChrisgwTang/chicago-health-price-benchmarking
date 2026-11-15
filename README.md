@@ -165,3 +165,4 @@ data/          local raw/silver outputs (git-ignored)
 | Week 8 check-in | 10 | slides Sun Nov 15, 11:59 PM CT; present Mon Nov 16 |
 | Final submission | 200 | Fri Dec 11, 11:59 PM CT |
 
+mamba out
