@@ -1,7 +1,0 @@
- source_file_id | payer |                                                                      file_name                                                                      | filename_date |    sha256    
-----------------+-------+-----------------------------------------------------------------------------------------------------------------------------------------------------+---------------+--------------
-              1 | uhc   | 2026-11-01_UMR_Third-Party-Administrator_Choice-Plus_8_in-network-rates.json.gz                                                                     | 2026-11-01    | bf6d4111aa1c
-              2 | uhc   | 2026-11-01_UMR--Inc-_Third-Party-Administrator_UHC-HCA-RICHMOND-CSP_HERITAGE-CHOICE-WITH-UHC-CHOICE-PLUS-TRAVEL_-GNX_RV_in-network-rates.json.gz    | 2026-11-01    | 1589a53301f2
-              3 | uhc   | 2026-11-01_UMR--Inc-_Third-Party-Administrator_CHILDRENS-OF-MN-NBR-DCI_HERITAGE-CHOICE-WITH-UHC-CHOICE-PLUS-TRAVEL_-PSP_RV_in-network-rates.json.gz | 2026-11-01    | e926e59e3078
-(3 rows)
-

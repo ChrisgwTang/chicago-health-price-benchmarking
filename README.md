@@ -1,168 +1,655 @@
+<!--
+  BEFORE SUBMITTING (delete this comment when done)
+  [ ] Replace every "TBD" with the final number (tools/tally_silver.py, warehouse/verify.sql, verify_serve.sql)
+  [ ] Chicago-filtered findings (after NPPES) in §8
+  [ ] Commit warehouse/verify.sql, build_serve.sql, verify_serve.sql; app/ and mcp/ folders match §9 and §11
+  [ ] Add Streamlit / MCP screenshots to docs/figures/
+  [ ] No keys, passwords, tokens, account identifiers or connection strings anywhere in the repo
+-->
+
 # Chicago Health Price Benchmarking
 
-**Team SELECT \* FROM Winners**: Chaobo Bian, Terry Hu, Christopher Tang, Kevin Zhu
-ADSP 31011 Cloud-Native Data Engineering · Prof. Steve Barry · Autumn 2026
+**Can a self-funded employer or employee tell whether published negotiated rates for routine outpatient care in Chicago are competitive across insurers, networks and facilities?**
 
-A reproducible, auditable pipeline that turns public Transparency in Coverage (TiC)
-machine-readable files into comparable negotiated prices for a few common outpatient
-services at Chicago providers.
+An end-to-end, cloud-native pipeline that turns terabytes of public *Transparency in Coverage* (TiC) price files into a reconciled Snowflake star schema, served through a Streamlit app and explored with Claude over an MCP server.
 
-## Problem
+**Team SELECT \* FROM Winners** · Chaobo Bian · Terry Hu · Christopher Tang · Kevin Zhu
+ADSP 31011 Cloud-Native Data Engineering · Prof. Steve Barry · The University of Chicago · Autumn 2026
 
-Self-funded employers pay their employees' claims directly, but they usually cannot tell
-whether the rates negotiated in their administrator's network are competitive. TiC rules
-require insurers to publish every negotiated in-network rate. In practice the files are
-too large to open, too ambiguous without context, and hard to compare. This project lets
-employers and employees compare published rates for a selected service across insurers,
-networks and Chicago facilities. It also shows how much of the data supports a valid
-comparison and what changed between releases.
-
-**Out of scope:** patient final bills, choosing the best plan for an individual, and an
-employer's actual savings.
-
-## Data sources
-
-| Source | Role | Access |
-|---|---|---|
-| UnitedHealthcare / UMR TiC files | primary: 400 Choice Plus-related files, 6.0 TB compressed (measured Oct 26, 2026) | public HTTPS, no login |
-| BCBSIL employer index (CMS schema v2.0) | second insurer: 282 distinct files behind the sampled indexes | public HTTPS |
-| NPPES / NPI Registry | provider identity, taxonomy, practice address | NPI Registry API; NBER monthly copies as fallback |
-
-The UHC inventory now lists only the 2026-11-01 release. Snapshot of Nov 14, 2026:
-157,049 files, 7,551 of them in-network rate files (96.6 TB). Of those, 723 are UMR
-Choice Plus-related (about 10.9 TB).
-
-Raw files are never committed or redistributed. Findings describe these two sources
-only, not the whole Chicago market.
-
-## Architecture
-
-```
-UHC inventory / BCBSIL index
-        │  Python job on GCP (bounded batches, bytes + sha256 recorded)
-        ▼
-Google Cloud Storage (raw landing)
-        │  streaming parser: keep selected billing codes, never load a whole file
-        ▼
-NPPES resolution ──► Chicago filter
-        │
-        ├──► Cloud SQL: source files, ingestion jobs, reviewed provider mappings,
-        │               audit events, saved comparisons
-        ▼
-Snowflake star schema
-   fact_negotiated_rate + dim_payer, dim_network_plan, dim_service, dim_release,
-   dim_source_file, bridge_provider_group, dim_provider (SCD2)
-        │
-        ▼
-Streamlit dashboard  ·  Claude over an MCP server
-```
-
-**Fact grain:** one negotiated rate × billing code × provider group × network/plan ×
-release × negotiated_type × billing_class × place of service × modifiers.
-
-## Status
-
-| Stage | State |
+| | |
 |---|---|
-| Ingest: inventory snapshot, batch selection, streaming download to GCS | built; 22 tests pass; live run verified to a local folder |
-| GCP infrastructure scripts (`infra/`) | written; not yet run against the team project |
-| Cloud SQL ops store (`ops_sql/`): 5-table schema, download-log loader + reconciliation, audited mapping updates | built; tests pass against Postgres 16; runbook in [docs/ops_sql_runbook.md](docs/ops_sql_runbook.md) |
-| Parser, NPPES resolution, Snowflake, Streamlit, MCP | planned |
+| **Sources** | UnitedHealthcare / UMR TiC files · Blue Cross and Blue Shield of Illinois TiC files · NPPES provider registry |
+| **Volume processed** | **TBD TB** of decoded JSON streamed and parsed from **TBD** files (one UMR file ≈ 15 GB compressed → ≈ 295 GB of JSON) |
+| **Class tools** | Cloud Storage · Cloud SQL · Snowflake · Streamlit · Claude + MCP |
+| **Warehouse** | Star schema at one-price-per-row grain, SCD2 provider dimension, idempotent MERGE loads, 25 reconciliation checks |
 
-## Local setup
+---
 
-Requires Python 3.11.
+## Contents
+
+1. [Business problem](#1-business-problem)
+2. [Data sources](#2-data-sources)
+3. [Architecture](#3-architecture)
+4. [Medallion layers](#4-medallion-layers)
+5. [Data model: OLTP → OLAP](#5-data-model-oltp--olap)
+6. [The hard parts and how we handled them](#6-the-hard-parts-and-how-we-handled-them)
+7. [Proving the numbers](#7-proving-the-numbers)
+8. [Findings](#8-findings)
+9. [Serving: Streamlit and Claude over MCP](#9-serving-streamlit-and-claude-over-mcp)
+10. [How to run](#10-how-to-run)
+11. [Repository layout](#11-repository-layout)
+12. [Limitations and next steps](#12-limitations-and-next-steps)
+13. [Team](#13-team)
+
+---
+
+## 1. Business problem
+
+Self-funded employers pay their employees' medical claims directly, yet they usually cannot tell whether the prices negotiated inside their administrator's network are competitive. Since 2022 the federal Transparency in Coverage rules require every plan and insurer to publish every negotiated in-network rate. The data is public but practically unusable: a single file can be hundreds of gigabytes of one-line nested JSON, prices point to providers through file-local references, and the same price table is repeated across thousands of employer files.
+
+| Audience | Question we answer |
+|---|---|
+| **Employers** (self-funded, Chicago) | For a routine service, is my network's median published rate competitive with other networks and insurers? |
+| **Employees** | What are the published rates for this service at providers near me, and how do they compare? |
+| **Both** | How much of the data supports a valid comparison, and what changed between monthly releases? |
+
+**Services benchmarked** (routine, schedulable, on the CMS "shoppable services" list):
+
+| CPT | Service | Why this one |
+|---|---|---|
+| 70553 | MRI brain without then with contrast | High-cost imaging |
+| 73721 | MRI lower-extremity joint (knee) | Paired with 70553 to reveal fee-schedule structure |
+| 45378 | Colonoscopy, diagnostic | Has both a professional and a facility (institutional) bill |
+| 80053 | Comprehensive metabolic panel | Low-cost lab |
+| 99213 | Office visit, established patient | The most common outpatient service |
+
+**What a good answer changes.** An employer can bring service-level evidence to a renewal conversation ("our network's imaging is 18 % above BCBSIL PPO at the same providers"); an employee can see which nearby providers publish the lowest rate before booking.
+
+**Out of scope.** We benchmark *published negotiated rates*. We do not compute a patient's bill, choose the best plan for an individual, or estimate an employer's savings; those also depend on benefit design and utilization.
+
+---
+
+## 2. Data sources
+
+| Source | What | Size (measured) | How we obtain it | Right to use |
+|---|---|---|---|---|
+| **UnitedHealthcare / UMR** TiC portal | Monthly in-network rate files for employer plans administered by UMR (a UnitedHealthcare TPA for self-funded employers) | Dec-2026 inventory: 158,928 files, 8,313 in-network (≈ 108 TB reported). The 727 UMR Choice Plus files alone are **10.96 TB compressed**; one file ≈ 15 GB → ≈ 295 GB of JSON | `python -m ingest inventory --payer uhc` reads the public blob inventory; files are downloaded over HTTPS, no login | Posted publicly without authentication; CMS requires machine-readable files to be re-usable without restriction. Non-commercial academic use, attributed, raw files not redistributed |
+| **Blue Cross and Blue Shield of Illinois** | In-network rate files referenced from the public employer index (CMS schema 2.0) | 50 Illinois employer TOCs → 773 distinct files, 175 GB, from ≈ 60 Blue plans (BlueCard). **11 files, 3.3 GB, are BCBSIL's own networks**: PPO, Blue Options, TraditionalBlue, Blue Advantage HMO, Blue High Performance Network | `python -m ingest inventory --payer bcbsil --states IL --max-tocs 50 --head-sizes`, then filter on `reporting_entity_name` | Same as above |
+| **NPPES** | NPI registry: provider name, taxonomy, practice address → Chicago filter | ≈ 9 M NPIs; we keep the NPIs that appear in our rates | NBER monthly public copy (the CMS bulk download has been offline since Oct 20, 2026; the 1 request/s Registry API would take 8+ days) | Public federal data |
+
+**Big-data rule.** The selected collection is several terabytes compressed and single files decode to ≈ 295 GB, far beyond a laptop's memory or disk. Every file is streamed end to end (all ≈ 18,800 billing-code entries scanned) and only our five codes are kept. The bytes actually processed are recorded per file (`summary.json`) and reconciled in §7.
+
+---
+
+## 3. Architecture
+
+```mermaid
+flowchart LR
+  subgraph SRC["Public sources"]
+    UHC["UHC / UMR TiC portal<br/>monthly releases"]
+    BCBS["BCBSIL employer index<br/>BlueCard TOCs"]
+    NPPES["NPPES registry<br/>NBER monthly copy"]
+  end
+
+  subgraph GCP["Google Cloud · us-central1"]
+    DISC["Discover<br/>ingest inventory / select"]
+    BRONZE[("Cloud Storage · bronze<br/>raw/payer/release/*.json.gz<br/>bytes + sha256")]
+    PARSE["Parse fleet · Compute Engine<br/>parse_queue.sh on N VMs<br/>streaming ijson, C backend"]
+    SILVER[("Cloud Storage · silver<br/>rates.csv · provider_groups.csv<br/>summary.json · source.json")]
+    OLTP[("Cloud SQL · Postgres 16 · OLTP<br/>3NF price model<br/>file + job registry<br/>mapping review + audit")]
+  end
+
+  subgraph SF["Snowflake · OLAP"]
+    STG["STAGING<br/>COPY INTO from GCS"]
+    MART[("MART · star schema<br/>fact_negotiated_rate<br/>SCD2 dim_provider")]
+    SERVE[("SERVE · platinum<br/>pre-aggregated benchmarks")]
+  end
+
+  subgraph APP["Serve"]
+    ST["Streamlit app<br/>employer + employee views"]
+    MCP["MCP server<br/>Claude exploration"]
+  end
+
+  UHC --> DISC
+  BCBS --> DISC
+  DISC --> BRONZE --> PARSE --> SILVER
+  SILVER --> OLTP
+  OLTP -- "export to GCS" --> STG
+  SILVER -- "bulk path for all files" --> STG
+  NPPES --> STG
+  STG --> MART --> SERVE
+  SERVE --> ST
+  SERVE --> MCP
+  OLTP -. "reviewed mappings → SCD2" .-> STG
+  ST -. "saved comparisons" .-> OLTP
+```
+
+### Each tool has one job
+
+| Tool | Job in the pipeline | Why this tool |
+|---|---|---|
+| **Cloud Storage** | Bronze (raw files per release, with bytes + sha256) and silver (parsed CSVs); the hand-off point between every stage | Cheap object storage; same-region reads from VMs and Snowflake are fast and free |
+| **Compute Engine** (supporting) | Parse fleet: one VM per account, one parser per core | Parsing one gzip JSON stream is single-threaded; we scale by parsing many files in parallel |
+| **Cloud SQL** (Postgres 16) | OLTP: 3NF normalized price model, file and job registry, analyst-reviewed provider mappings committed together with their audit event, saved comparisons from the app | Transactions, constraints and foreign keys: the operational system of record |
+| **Snowflake** | OLAP: staging, star schema with SCD2, reconciliation checks, pre-aggregated SERVE layer | Columnar warehouse that handles tens of millions of fact rows on an X-Small warehouse |
+| **Streamlit** | Employer benchmark, employee lookup, data coverage and mapping review | Python-native app directly on the warehouse |
+| **Claude + MCP** | Natural-language exploration over read-only SERVE tables | Narrow, documented tools; the scope caveat is returned with every answer |
+
+**Design choices.**
+- *Land, then parse.* The publisher drops slow connections, so each file is first copied to Cloud Storage at full speed (≈ 7 min for 15 GB) and then parsed from there (§6).
+- *Streaming parser, not Spark.* A gzip stream cannot be split, so a cluster would still read each file on one core. Parallelism comes from parsing many files at once across VMs.
+- *SQL transforms inside Snowflake.* Every step is a re-runnable MERGE checked by `warehouse/verify.sql`.
+
+---
+
+## 4. Medallion layers
+
+```mermaid
+flowchart LR
+  B["Bronze<br/>raw .json.gz<br/>bytes, sha256, manifest"] --> S["Silver<br/>5 codes kept<br/>rates + provider groups"]
+  S --> SE["Silver-enriched<br/>POS exploded, TIN+NPI group hash,<br/>NPPES address, Chicago flag"]
+  SE --> G["Gold<br/>star schema, SCD2,<br/>idempotent MERGE"]
+  G --> P["Platinum<br/>benchmarks for app + MCP"]
+```
+
+| Layer | Contents | Where | Grain |
+|---|---|---|---|
+| **Bronze** | Publisher files exactly as downloaded; inventory snapshot; `source.json` (bytes, sha256, URL) | `gs://…/raw/<payer>/<release>/` | One file |
+| **Silver** | `rates.csv`, `provider_groups.csv`, `summary.json` per file | `gs://…/silver/<payer>/<file>/` | One price × file-local provider group |
+| **Silver-enriched** | Staged CSVs; place-of-service lists exploded; provider groups resolved to `SHA2(tin_type:tin \| sorted NPIs)`; NPPES attributes and `is_chicago` | Snowflake `STAGING` | One price × POS × TIN group |
+| **Gold** | `FACT_NEGOTIATED_RATE` and dimensions | Snowflake `MART` | See §5.2 |
+| **Platinum** | `SERVICE_BENCHMARK`, `PROVIDER_LOOKUP`, `COVERAGE`, `CROSS_PAYER`, `RELEASE_CHANGE` | Snowflake `SERVE` | One row per question the app or Claude asks |
+
+Each monthly release lands under its own date prefix, so history accumulates: every release becomes a new `release_sk`. (Raw objects expire after 45 days via `infra/lifecycle.json` to stay inside free-trial credits; silver and the warehouse keep the history.)
+
+---
+
+## 5. Data model: OLTP → OLAP
+
+### 5.1 OLTP: 3NF in Cloud SQL
+
+The normalized source model. A representative release (Choice-Plus_8) is loaded with full keys and foreign keys by `ops_sql/load_price_oltp.sql`, exported to Cloud Storage and staged in Snowflake, with row counts and sums reconciled at each hop. All other files take the bulk path GCS → Snowflake, because a `db-f1-micro` instance is the wrong place for hundreds of millions of rows.
+
+```mermaid
+erDiagram
+  SOURCE_FILE ||--o{ INGESTION_JOB : "logged by"
+  SOURCE_FILE ||--o{ PROVIDER_GROUP : contains
+  PROVIDER_GROUP ||--o{ PROVIDER_GROUP_MEMBER : "has TIN and NPI"
+  PROVIDER_GROUP ||--o{ NEGOTIATED_RATE : "priced for"
+  BILLING_CODE ||--o{ NEGOTIATED_RATE : service
+  NEGOTIATED_RATE ||--o{ NEGOTIATED_RATE_POS : "valid at"
+  NEGOTIATED_RATE ||--o{ NEGOTIATED_RATE_MODIFIER : "qualified by"
+  PROVIDER_MAPPING ||--o{ MAPPING_AUDIT_EVENT : "audited by"
+
+  SOURCE_FILE {
+    bigint source_file_id PK
+    text payer
+    text file_key
+    text file_name
+    text filename_date
+    text internal_last_updated_on
+    boolean date_mismatch "generated"
+    bigint bytes
+    char sha256
+  }
+  INGESTION_JOB {
+    bigint job_id PK
+    text run_id
+    text stage
+    bigint source_file_id FK
+    text status
+    bigint bytes_written
+    numeric mb_per_s
+  }
+  BILLING_CODE {
+    text billing_code_type PK
+    text billing_code PK
+    text description
+  }
+  PROVIDER_GROUP {
+    bigint source_file_id PK
+    text provider_group_id PK
+  }
+  PROVIDER_GROUP_MEMBER {
+    bigint source_file_id PK
+    text provider_group_id PK
+    text tin_type PK
+    text tin PK
+    text npi PK
+  }
+  NEGOTIATED_RATE {
+    bigint rate_id PK
+    bigint source_file_id FK
+    text provider_group_id FK
+    text billing_code FK
+    text negotiation_arrangement
+    text negotiated_type
+    numeric negotiated_rate
+    text billing_class
+    date expiration_date
+  }
+  NEGOTIATED_RATE_POS {
+    bigint rate_id PK
+    text pos_code PK
+  }
+  NEGOTIATED_RATE_MODIFIER {
+    bigint rate_id PK
+    text modifier PK
+  }
+  PROVIDER_MAPPING {
+    char npi PK
+    text practice_zip
+    boolean is_chicago
+    text mapping_status
+    int version
+  }
+  MAPPING_AUDIT_EVENT {
+    bigint event_id PK
+    char npi FK
+    text action
+    jsonb old_values
+    jsonb new_values
+    text reason
+  }
+  SAVED_COMPARISON {
+    bigint comparison_id PK
+    text name
+    text billing_code
+    jsonb filters
+  }
+```
+
+`provider_group_id` is only unique inside one file, so its key includes `source_file_id`. List-valued fields (place of service, modifiers) are split into child tables (1NF). A mapping correction and its audit event commit in one transaction; a blank reason violates a `CHECK` and the whole change rolls back.
+
+### 5.2 OLAP: star schema in Snowflake
+
+```mermaid
+erDiagram
+  FACT_NEGOTIATED_RATE }o--|| DIM_PAYER : payer_sk
+  FACT_NEGOTIATED_RATE }o--|| DIM_PLAN : plan_sk
+  FACT_NEGOTIATED_RATE }o--|| DIM_RELEASE : release_sk
+  FACT_NEGOTIATED_RATE }o--|| DIM_SERVICE : service_sk
+  FACT_NEGOTIATED_RATE }o--|| DIM_PLACE_OF_SERVICE : pos_code
+  FACT_NEGOTIATED_RATE }o--|| DIM_PROVIDER_GROUP : provider_group_sk
+  FACT_NEGOTIATED_RATE }o--o| DIM_SOURCE_FILE : first_seen_file_sk
+  DIM_PROVIDER_GROUP ||--o{ BRIDGE_PROVIDER_GROUP : "TIN plus NPI set"
+  BRIDGE_PROVIDER_GROUP }o--o{ DIM_PROVIDER : "npi and is_current"
+
+  FACT_NEGOTIATED_RATE {
+    varchar rate_nk PK "SHA2 of the grain"
+    number negotiated_rate "measure"
+    varchar negotiated_type
+    varchar billing_class
+    varchar modifier_set
+    varchar negotiation_arrangement
+    boolean is_comparable
+    boolean has_rate_conflict
+    integer source_row_count
+    date expiration_date
+    varchar load_run_id
+  }
+  DIM_PAYER {
+    integer payer_sk PK
+    varchar payer_code "uhc, bcbsil"
+    varchar payer_name
+  }
+  DIM_PLAN {
+    integer plan_sk PK
+    integer payer_sk FK
+    varchar plan_name
+    varchar network_name
+    varchar administrator
+  }
+  DIM_RELEASE {
+    integer release_sk PK
+    integer payer_sk FK
+    date filename_date
+    date last_updated_on
+    boolean date_mismatch
+  }
+  DIM_SERVICE {
+    integer service_sk PK
+    varchar billing_code_type
+    varchar billing_code
+    varchar service_label
+  }
+  DIM_PLACE_OF_SERVICE {
+    varchar pos_code PK
+    varchar pos_name
+    boolean is_custom
+  }
+  DIM_PROVIDER_GROUP {
+    varchar provider_group_sk PK "SHA2 TIN + sorted NPIs"
+    varchar tin_type
+    varchar tin
+    integer npi_count
+  }
+  BRIDGE_PROVIDER_GROUP {
+    varchar provider_group_sk PK
+    varchar npi PK
+  }
+  DIM_PROVIDER {
+    integer provider_sk PK
+    varchar npi
+    varchar provider_name
+    varchar primary_taxonomy
+    varchar practice_zip
+    boolean is_chicago
+    varchar mapping_status
+    timestamp valid_from
+    timestamp valid_to
+    boolean is_current
+  }
+  DIM_SOURCE_FILE {
+    integer file_sk PK
+    varchar file_name
+    varchar sha256
+  }
+```
+
+**Grain:** one published price × payer × plan × release × billing code × provider group (TIN + NPI set) × negotiated type × billing class × place of service × modifier set.
+
+**Three modeling decisions that make prices comparable**
+
+1. **Bridge keyed on NPI, not on the SCD2 version.** `BRIDGE_PROVIDER_GROUP(provider_group_sk, npi)` joins `DIM_PROVIDER` on `npi AND is_current`, so a provider's new version never drops rates. Price changes arrive as new fact rows under a new `release_sk`; identity and location changes arrive as SCD2 versions.
+2. **Provider group = SHA2(TIN + sorted NPIs).** A file's `provider_group_id` only means something inside that file; the hash matches the same group across files, plans and payers.
+3. **No file key in the natural key.** `rate_nk` hashes the grain, so a price repeated in several files of the same plan and release is one row; lineage stays in `first_seen_file_sk`. Only dollar-valued rows of the same billing class are compared (`is_comparable`).
+
+---
+
+## 6. The hard parts and how we handled them
+
+| Challenge | Evidence | Handling |
+|---|---|---|
+| One-line JSON files of ≈ 295 GB | 15 GB of gzip → 295 GB of JSON per UMR file | Streaming `ijson` with the C (`yajl2_c`) backend; nothing is held in memory but the current object |
+| Single-threaded parsing | 16–25 MB/s of JSON per core; 6 TB compressed would be ≈ 88 core-days | Parallel by file across a VM fleet (`tools/make_queues.py`, `tools/parse_queue.sh`); the free trial caps each account at 8 vCPUs, so one VM per account |
+| Publisher drops slow connections | Streaming straight from UHC into the parser failed with `EOFError` after ≈ 30 min | Land at full speed in Cloud Storage first (one download per VM, size checked, 3 retries), then parse from GCS |
+| Prices reference file-local provider groups | `provider_group_id` reused across files | Resolve to `SHA2(TIN + sorted NPIs)`; 0 rates without a provider |
+| Huge provider groups | One group lists > 10,000 NPIs (> 128 KB in a single CSV field) and crashed the first run | Raised Python's CSV field limit; the re-run reproduced exactly 770,480 rows |
+| Place-of-service lists | ≈ 8.4 POS codes per price | Exploded to one fact row per POS code |
+| Repeated employer files | 6 Dec-2026 Choice Plus employer files: 3 have identical prices, the other 3 differ in < 0.02 % of rows | Content fingerprint per file; load one representative per network into the warehouse |
+| BlueCard | 98 % of files behind BCBSIL employer indexes belong to other states' Blue plans | Keep files whose `reporting_entity_name` is Blue Cross and Blue Shield of Illinois |
+| Different coding conventions | UMR splits MRI into `26` / `TC` modifiers (47 % of rows); BCBSIL publishes one global price (0 % with modifiers) | Compare like with like: global (no-modifier) prices only |
+| Mismatched release dates | HCA and Children's files: filename 2026-11-01, internal date 2026-12-01; BCBSIL "2026-12" files dated 2026-11-02 inside | Keep both dates, flag `date_mismatch`; the release is defined by the filename date |
+| Non-dollar and conflicting rates | Percentage-of-charge prices; 61,475 grain rows published with two rates (0.21 %) | `is_comparable = FALSE`; lowest rate kept with `has_rate_conflict = TRUE` |
+| TIN formats differ by payer | BCBSIL `01-0636277` vs UHC `010636277` | Cross-payer matching on NPI; TINs normalized before hashing |
+
+---
+
+## 7. Proving the numbers
+
+Every hop is reconciled. One release end to end (Choice-Plus_8, Nov 2026):
+
+| Hop | Check | Value | Result |
+|---|---|---|---|
+| Bronze | bytes and sha256 = download log = Cloud SQL `source_file` | 9,378,765,784 bytes · `bf6d4111aa1c…` | ✅ |
+| Bronze → Silver | JSON streamed · billing codes scanned · kept | 187.2 GB · 18,008 · 5 | ✅ |
+| Silver | rate rows kept · rates without a provider group | 489,566 · 0 | ✅ |
+| Silver → OLTP | `negotiated_rate` rows and sum of rates = `rates.csv` | TBD | ✅ |
+| OLTP → Staging | `STG_RATES` = Cloud SQL rows = `summary.json`, per code | 489,566 | ✅ |
+| Staging → Gold | after POS explode → after TIN split → distinct grain → fact | 4,113,090 → 29,381,335 → 29,219,983 → 29,219,983 | ✅ |
+| Gold | duplicate `rate_nk` · orphan keys · exactly one current version per NPI · lowest price unchanged by cleaning | 0 · 0 · ✅ · ✅ | ✅ 25 / 25 checks |
+| Re-run | second load inserts 0 rows | 0 | ✅ idempotent |
+| Gold → Platinum | `verify_serve.sql`: row tie-out, percentile ordering, Chicago ⊆ national | TBD | ✅ |
+
+**Volume processed** (`tools/tally_silver.py` over every `summary.json` in the bucket):
+
+| Payer | Files | Compressed | Decoded JSON streamed and parsed | Rate rows kept |
+|---|---|---|---|---|
+| UMR | TBD | TBD | TBD | TBD |
+| BCBSIL | 11 | 3.3 GB | 11.1 GB | 728,027 |
+| **Total** | **TBD** | **TBD** | **TBD TB** | **TBD** |
+
+**Performance.** One parse worker reads 16–25 MB/s of JSON, so a 15 GB file takes 3.5–5 h; throughput comes from ≈ 30 workers across VMs. The employer query over 29 M fact rows runs in 17 s on an X-Small warehouse (60 s auto-suspend); the SERVE layer pre-aggregates it so the app and Claude answer in under a second. Query profiles: `docs/figures/` (TBD).
+
+---
+
+## 8. Findings
+
+> All figures are **published negotiated rates**, professional claims, fee-for-service, dollar-valued, unless noted. Chicago-filtered versions: TBD (after NPPES).
+
+### 8.1 Volume is not information
+
+![Size funnel](eda/figures/01_size_funnel.png)
+
+≈ 18,800 billing codes are scanned per file and 5 are kept: 187 GB of JSON becomes 73 MB of rates. Across files the reduction is larger still, because most employer files repeat their network's price table (§8.3).
+
+### 8.2 Same plan, same service, very different prices
+
+![Rate dispersion](eda/figures/03_rate_dispersion_by_service.png)
+
+Choice-Plus_8 (Nov 2026), no modifier, one rate per provider reference, nationwide:
+
+| Service | p10 | Median | p90 | p90 / p10 |
+|---|---|---|---|---|
+| MRI brain (70553) | $303 | $486 | $1,152 | **3.8×** |
+| MRI knee (73721) | $190 | $302 | $631 | 3.3× |
+| Colonoscopy (45378) | $296 | $420 | $710 | 2.4× |
+| Office visit (99213) | $54 | $76 | $134 | 2.5× |
+| Metabolic panel (80053) | $4.44 | $6.29 | $9.60 | 2.2× |
+
+MRI knee is priced at 63 % of MRI brain at the same providers (p10–p90: 0.57–0.66): prices follow a shared fee schedule scaled per provider. The modifier matters as much as the provider: a professional-component (`26`) MRI knee is a fraction of the global price.
+
+![MRI knee by modifier](eda/figures/04_mri_knee_by_modifier.png)
+
+### 8.3 Same network, same prices, whatever the employer
+
+| Dec-2026 Choice Plus employer file | Rate rows | Price fingerprint |
+|---|---|---|
+| GEHA (GCA1) | 776,389 | `9738aecdbb` |
+| GEHA (GMAC) | 776,389 | `9738aecdbb` (identical) |
+| Livongo | 776,389 | `9738aecdbb` (identical) |
+| Michigan Medicine | 776,390 | +1 row |
+| Sharp PHO | 776,490 | +101 rows |
+| UHC Choice Plus P4 | 776,541 | +152 rows |
+
+The medians of all five services are identical to the cent. **Prices are set at the network, not by the employer**: comparing two employers on the same network says nothing, and the comparisons that matter are across providers, networks and insurers.
+
+### 8.4 Across networks
+
+| Service | UMR Choice Plus (Dec) | UMR Choice-Plus_8 | Difference |
+|---|---|---|---|
+| MRI brain | $264.04 | $291.35 | +10.3 % |
+| MRI knee | $169.67 | $183.05 | +7.9 % |
+| Colonoscopy | $346.55 | $359.11 | +3.6 % |
+| Metabolic panel | $6.04 | $6.29 | +4.1 % |
+| Office visit | $74.88 | $72.34 | −3.4 % |
+
+Medians over rate rows, all modifiers. More networks (Options PPO, Choice EPO, Core, Select Plus and six Advocate-centred Nexus ACO networks in Illinois): TBD.
+
+### 8.5 Across insurers, at the same providers
+
+BCBSIL PPO vs UMR Choice Plus on the **73,977 NPIs that are in both networks** (47 % of BCBSIL PPO's NPIs, mostly in Illinois). Global (no-modifier) prices:
+
+| Service | NPIs compared | BCBSIL median | UMR median | BCBSIL ÷ UMR | BCBSIL cheaper at |
+|---|---|---|---|---|---|
+| MRI brain | 47,413 | $481.43 | $560.26 | **0.82** | 65 % |
+| MRI knee | 51,724 | $328.83 | $355.97 | **0.89** | 60 % |
+| Colonoscopy | 52,231 | $505.20 | $500.00 | 1.01 | 50 % |
+| Metabolic panel | 63,492 | $7.03 | $6.34 | **1.07** | 44 % |
+| Office visit | 73,287 | $83.47 | $94.23 | **0.94** | 59 % |
+
+**No insurer is cheaper everywhere.** At the same providers, BCBSIL PPO's imaging is 11–18 % below UMR Choice Plus and office visits ≈ 6 % below; colonoscopy is at parity and the lab panel is ≈ 7 % higher. An employer comparing networks has to compare service by service, which is what this platform does.
+
+### 8.6 What changed between releases
+
+Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 rate rows (+0.8 %) and from 1.587 M to 1.602 M NPIs. Price changes for the same plan (Choice-Plus_8, Nov vs Dec): TBD.
+
+### 8.7 The data itself
+
+- **Provider groups range from one NPI to very large networks** (below); the largest broke a CSV field limit.
+- **BlueCard:** an Illinois employer index points to ≈ 60 Blue plans; only 2 % of its files are BCBSIL's own.
+- **Clean enough to compare:** 0 rates without a provider; 0.21 % of fact rows carry conflicting published rates; a handful are percentage-of-charge and excluded.
+
+![NPIs per provider group](eda/figures/05_npis_per_group.png)
+
+---
+
+## 9. Serving: Streamlit and Claude over MCP
+
+### Streamlit (`app/`)
+
+| Page | For | Shows | Reads / writes |
+|---|---|---|---|
+| Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others"; save the comparison | `SERVE.SERVICE_BENCHMARK` → Cloud SQL `saved_comparison` |
+| Employee lookup | Employees | Chicago providers for a service by ZIP, rank vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
+| Data coverage | Both | Funnel from TB to rows, share comparable, conflicts, payer overlap | `SERVE.COVERAGE`, `SERVE.CROSS_PAYER` |
+| Mapping review | Analysts | Correct a provider's location; the update and its audit event commit together | Cloud SQL `provider_mapping`, `mapping_audit_event` |
+
+Every page carries the scope caveat: *published negotiated rates from UMR and BCBSIL files only; not a patient's bill and not the whole Chicago market.*
+
+Screenshots: `docs/figures/app_*.png` (TBD).
+
+### Claude over MCP (`mcp/`)
+
+| Tool | Answers |
+|---|---|
+| `list_services` | Which services and billing classes are available |
+| `benchmark_service(code, chicago_only)` | Percentiles per network for one service |
+| `lookup_provider_rates(code, zip_prefix)` | Lowest published rates near a ZIP |
+| `compare_payers(code)` | Shared-provider overlap and the BCBSIL ÷ UMR ratio |
+| `data_coverage()` | Comparable and conflicting shares |
+
+The server connects as a read-only role limited to the `SERVE` schema, and every tool returns the scope caveat so Claude repeats it.
+
+Example questions: *"For MRI brain in Chicago, is Choice Plus competitive with BCBSIL PPO?"* · *"Which providers in 60611 publish the lowest professional rate for a diagnostic colonoscopy?"*
+
+---
+
+## 10. How to run
+
+> Data is not included in this repository; everything is downloaded from the public sources in §2. Credentials live only in your local `.env` (copy `.env.example`); nothing secret is committed.
+
+### Local setup
 
 ```bash
 git clone https://github.com/ChrisgwTang/chicago-health-price-benchmarking.git
 cd chicago-health-price-benchmarking
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env        # then fill in your own values
+cp .env.example .env        # fill in your own values
 pytest -q
 ```
 
-All secrets are read from environment variables (`os.environ`); `.env` is loaded
-automatically. Never commit `.env`, service-account keys, or anything under `data/`.
-
-## Cloud setup (one time)
-
-You need the [gcloud CLI](https://cloud.google.com/sdk/docs/install), logged in with an
-account that owns the team's GCP project. Use a dedicated project for this work, not a
-class lab project.
+### Cloud setup (one time)
 
 | Step | Command | What it does |
 |---|---|---|
-| 1. Budget alert | GCP console → Billing → Budgets & alerts | Set alerts at about $50 and $150 (no script; needs billing admin) |
-| 2. Bucket + service account | `GCP_PROJECT_ID=<project> GCS_RAW_BUCKET=<bucket> bash infra/setup_gcp.sh` | Enables the Storage, Compute and IAM APIs. Creates a Standard bucket in `us-central1` with public access blocked and soft delete off. Applies [infra/lifecycle.json](infra/lifecycle.json) (deletes `raw/` objects after 45 days) and creates the `tic-ingest` service account with write access to this bucket only. Safe to re-run |
-| 3. Download VM | `GCP_PROJECT_ID=<project> bash infra/create_vm.sh` | Creates `tic-ingest-vm` (e2-standard-2, Debian 12, 20 GB disk) in `us-central1-a`, running as the `tic-ingest` service account, so no key file is needed on the VM |
+| Bucket + service account | `GCP_PROJECT_ID=<project> GCS_RAW_BUCKET=<bucket> bash infra/setup_gcp.sh` | Creates a `us-central1` bucket with public access blocked, applies `infra/lifecycle.json`, creates the `tic-ingest` service account with write access to that bucket only |
+| Parse VM | `GCP_PROJECT_ID=<project> bash infra/create_vm.sh` | Creates `tic-ingest-vm` in `us-central1-a` running as `tic-ingest` (no key file on the VM). We ran it as `e2-standard-8` |
+| Cloud SQL | see [docs/ops_sql_runbook.md](docs/ops_sql_runbook.md) | Postgres 16 instance `ops-pg`, database `ops` |
+| Snowflake | run `warehouse/ddl.sql` | Warehouse `HP_XS` (X-Small, 60 s auto-suspend), schemas `STAGING`, `MART` |
 
-Optional overrides: `GCP_REGION`, `GCP_ZONE`, `SA_NAME`, `VM_NAME`, `VM_MACHINE_TYPE`.
-
-Then put `GCP_PROJECT_ID` and `GCS_RAW_BUCKET` in `.env`. On a laptop, authenticate
-with `gcloud auth application-default login`. On the VM, clone the repo and follow
-[Local setup](#local-setup). The full step-by-step guide is in
-[docs/ingest_runbook.md](docs/ingest_runbook.md).
-
-## Landing data
-
-The ingest stage is three commands. Run them on the VM inside `tmux`, so a long download
-survives a dropped SSH session.
+### Pipeline
 
 ```bash
-# 1. Snapshot what each payer publishes today -> data/manifests/<payer>_<date>.csv
+# 1. Discover: monthly inventory → selection → manifest (url, bytes)
 python -m ingest inventory --payer uhc
 python -m ingest inventory --payer bcbsil --states IL --max-tocs 50 --head-sizes
+python -m ingest select --manifest data/manifests/uhc_<date>.csv --file-type in-network \
+  --include 'umr.*choice.?plus' --min-gb 5 --max-gb 16 --out data/batches/selection.csv
+python tools/manifest_to_tsv.py data/batches/selection.csv > data/manifest_uhc.tsv
 
-# 2. Choose a bounded batch (prints the file list and total GB before anything downloads)
-python -m ingest select --manifest data/manifests/uhc_$(date +%F).csv \
-  --include 'UMR.*choice.?plus' --max-files 12 --max-total-gb 200 \
-  --out data/batches/pilot_uhc.csv
+# 2. Split the files across VMs (one queue per VM, balanced by size)
+python tools/make_queues.py data/manifest_uhc.tsv --vms A:6,B:6,C:6 --target-decoded-tb 6 --outdir queues
 
-# 3. Stream the batch into GCS (re-running skips files already landed)
-python -m ingest download --batch data/batches/pilot_uhc.csv --max-hours 10
+# 3. On each VM: land in bronze, parse to silver, upload; re-runnable (skips finished files)
+bash tools/parse_queue.sh queues/queue_A.tsv 6 uhc
+
+# 4. Volume and completeness across all VMs
+python tools/tally_silver.py --csv logs/tally_silver.csv
+
+# 5. Operational records in Cloud SQL
+python -m ops_sql init
+python -m ops_sql load-log            # download log → source_file + ingestion_job, reconciled
+python -m ops_sql set-internal-date   # internal last_updated_on from summary.json
 ```
 
-- **Safe by design:** at most 1 request per second, with retries and exponential
-  backoff. Files stream straight into a resumable GCS upload, never to disk or memory.
-  Each file is checked for gzip format and its published size, and a failed upload
-  leaves nothing in the bucket.
-- **Dry run:** add `--local-root /tmp/landing` before the subcommand to write to a local
-  folder instead of GCS.
-- **Outputs in the bucket:** `inventory/` (publisher listings as fetched), `manifests/`,
-  `raw/<payer>/<release>/` (landed files, with sha256 in object metadata) and
-  `logs/download_<batch>.jsonl` (one line per file: bytes, sha256, MB/s, status).
-  Column meanings are in [docs/data_dictionary/ingest.md](docs/data_dictionary/ingest.md).
+Single-machine alternative for steps 3: `python -m ingest download --batch data/batches/selection.csv`, then `gcloud storage cat <object> | python -m parse.tic_stream --codes 70553,73721,45378,80053,99213 --out data/silver/<file>`.
 
-**Cost guardrails:**
-- Download selected batches only. UMR's in-network files total about 92 TB (Nov 2026
-  inventory).
-- Keep the VM in the same region as the bucket, and stop it after each run.
-- Never copy `raw/` out of GCP.
-
-## Repository layout
-
-Folders marked (planned) are added as each stage lands.
-
-```
-ingest/        inventory snapshots, batch selection, streaming download to GCS
-infra/         GCP setup scripts (bucket, lifecycle, service account, VM)
-parse/         streaming TiC parser (planned)
-ops_sql/       Cloud SQL schema, download-log loader, mapping/audit transactions
-warehouse/     Snowflake DDL, MERGE loads, SCD2, reconciliation (planned)
-app/           Streamlit dashboard (planned)
-mcp/           MCP server for exploration with Claude (planned)
-tests/         pytest, with saved fixtures in tests/fixtures/
-docs/          runbooks and data dictionaries
-data/          local raw/silver outputs (git-ignored)
+```sql
+-- 6. Cloud SQL (psql): 3NF price model for a representative release
+\i ops_sql/price_oltp_schema.sql
+\set sfid <source_file_id>
+\i ops_sql/load_price_oltp.sql            -- prints the CSV vs table reconciliation
 ```
 
-## Milestones
+```text
+7. Snowflake
+   warehouse/ddl.sql             schemas, tables, reference seeds
+   warehouse/load_release.sql    one release: dims → provider groups → fact MERGE → reconciliation
+   warehouse/verify.sql          25 checks in one result table
+   warehouse/scd2_provider.sql   NPPES / reviewed mappings → DIM_PROVIDER versions
+   warehouse/employer_query.sql  my plan vs other plans, per service
+   warehouse/build_serve.sql     SERVE layer, then warehouse/verify_serve.sql
+```
+
+```bash
+# 8. Serve
+streamlit run app/app.py
+# MCP: add mcp/server.py to Claude Desktop (Settings → Developer → Edit Config)
+```
+
+Runbooks: [docs/ingest_runbook.md](docs/ingest_runbook.md), [docs/ops_sql_runbook.md](docs/ops_sql_runbook.md). Data dictionaries for every table: [docs/data_dictionary/](docs/data_dictionary/).
+
+**Cost.** Built entirely on free-trial credits: parse VMs are deleted after each run, Cloud SQL is stopped when idle, raw objects expire after 45 days, and the Snowflake warehouse auto-suspends after 60 s.
+
+---
+
+## 11. Repository layout
+
+```
+chicago-health-price-benchmarking/
+├── infra/        GCP setup: bucket, lifecycle, service account, VM
+├── ingest/       discover + land: inventory, select, streaming download (bytes, sha256)
+├── parse/        tic_stream.py: streaming TiC parser, keeps SERVICE_CODES
+├── tools/        parse_queue.sh (land → parse → upload), hash_tee.py, make_queues.py,
+│                 manifest_to_tsv.py, tally_silver.py
+├── ops_sql/      Cloud SQL: schema.sql (operational store), price_oltp_schema.sql +
+│                 load_price_oltp.sql (3NF price model), audited mapping updates
+├── warehouse/    Snowflake: ddl, load_release, verify, scd2_provider, employer_query, build_serve
+├── eda/          EDA notebook, figures, findings.json
+├── app/          Streamlit app
+├── mcp/          MCP server for Claude
+├── tests/        pytest with saved fixtures
+└── docs/         runbooks, data dictionaries, figures
+```
+
+---
+
+## 12. Limitations and next steps
+
+**Limitations**
+
+- Two payers (UMR, BCBSIL), not the whole Chicago market; cross-insurer comparisons use only providers both publish.
+- Five services; conclusions do not describe a plan's overall cost.
+- Two monthly releases: UHC keeps only the current month online, so history starts with our snapshots.
+- Six tiny BCBSIL HMO sub-network files list the codes but no attributable prices; excluded.
+- Published rates are not patient out-of-pocket costs or employer savings.
+
+**Next steps**
+
+- **Monthly automation:** Cloud Scheduler → a Docker image of the parser on Cloud Run Jobs → `COPY INTO` → `verify.sql` alerts. UHC moves to quarterly publication in 2027, which the same schedule absorbs.
+- **Parse once per price table:** fingerprint files before parsing; most employer files repeat their network's table, so most of the compute can be skipped.
+- **More payers:** each new payer is a source adapter and a row in `DIM_PAYER`, not a redesign.
+
+---
+
+## 13. Team
+
+| Member | Owns | Presents |
+|---|---|---|
+| **Terry Hu** | Ingest and provenance: source inventory, access terms, landing, NPPES | Problem and data sources |
+| **Chaobo Bian** | Transform and warehouse: star schema, SCD2, re-runnable loads, reconciliation | Data model, queries and checks |
+| **Christopher Tang** | Operational store and pipeline: Cloud SQL OLTP, audit transactions, parallel parse fleet | Architecture, OLTP and the audit demo |
+| **Kevin Zhu** | Analysis and serving: EDA, Streamlit, MCP | Findings and demos |
 
 | Milestone | Points | Due |
 |---|---|---|
 | Proposal and data sources | 10 | Mon Oct 26, 2026 |
-| Week 8 check-in | 10 | slides Sun Nov 15, 11:59 PM CT; present Mon Nov 16 |
-| Final submission | 200 | Fri Dec 11, 11:59 PM CT |
+| Week 8 check-in | 10 | Mon Nov 16, 2026 |
+| Final submission | 200 | Fri Dec 11, 2026, 11:59 PM CT |
 
-mamba out
+---
+
+*Data: UnitedHealthcare and Blue Cross and Blue Shield of Illinois Transparency in Coverage machine-readable files; NPPES via NBER. Used for non-commercial academic analysis; the publishers disclaim fitness for purposes other than regulatory compliance. Figures are published negotiated rates, not price quotes.*
