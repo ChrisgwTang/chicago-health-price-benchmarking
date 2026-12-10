@@ -36,11 +36,20 @@ run_one() {
 
   rm -rf "$out"
   echo "START  $slug $(date -u +%FT%TZ)"
+  # hash_tee records the exact streamed bytes + sha256 (bronze lineage) without storing the file
   if curl -sSfL --retry 5 --retry-delay 10 "$url" \
+       | python tools/hash_tee.py "logs/$slug.source.json" \
        | python -m parse.tic_stream --codes "$CODES" --out "$out" > "logs/$slug.log" 2>&1 \
      && grep -q '"status": *"complete"' "$out/summary.json" 2>/dev/null; then
+    python - "$url" "logs/$slug.source.json" "$out/source.json" <<'PY'
+import json, sys
+url, src, dst = sys.argv[1:4]
+d = json.load(open(src))
+d.update(url=url, file_name=url.split("?")[0].rsplit("/", 1)[-1], stored=False)
+json.dump(d, open(dst, "w"), indent=2)
+PY
     if gcloud storage cp "$out/rates.csv" "$out/provider_groups.csv" "$out/summary.json" \
-         "$BUCKET/silver/$PAYER/$slug/" >/dev/null 2>&1; then
+         "$out/source.json" "$BUCKET/silver/$PAYER/$slug/" >/dev/null 2>&1; then
       echo "DONE   $slug $(date -u +%FT%TZ)"
       rm -f "$out/rates.csv" "$out/provider_groups.csv"   # keep summary.json locally
     else
