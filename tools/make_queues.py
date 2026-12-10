@@ -40,6 +40,9 @@ def main() -> None:
                     help="cap so one file finishes in ~5.5 h")
     ap.add_argument("--contains", default="",
                     help="only keep URLs containing this text (case-insensitive)")
+    ap.add_argument("--prefer", default="",
+                    help="regex (case-insensitive); matching URLs are picked first, "
+                         "e.g. 'chicago|illinois|[-_]il[-_]'")
     ap.add_argument("--exclude", default=DONE_DEFAULT,
                     help="comma list of slug fragments already parsed")
     ap.add_argument("--mbps", type=float, default=15.5,
@@ -67,7 +70,8 @@ def main() -> None:
             seen.add(s)
             files.append((url, size))
 
-    files.sort(key=lambda x: -x[1])
+    pref = re.compile(a.prefer, re.I) if a.prefer else None
+    files.sort(key=lambda x: (not (pref and pref.search(x[0])), -x[1]))
     need_compressed = a.target_decoded_tb * 1e12 / a.ratio
     picked, total = [], 0
     for url, size in files:
@@ -89,8 +93,9 @@ def main() -> None:
         load[n] += size
 
     os.makedirs(a.outdir, exist_ok=True)
-    print(f"picked {len(picked)} files, {total / 1e9:.0f} GB compressed "
-          f"~ {total * a.ratio / 1e12:.2f} TB decoded")
+    n_pref = sum(1 for u, _ in picked if pref and pref.search(u))
+    print(f"picked {len(picked)} files ({n_pref} matched --prefer), "
+          f"{total / 1e9:.0f} GB compressed ~ {total * a.ratio / 1e12:.2f} TB decoded")
     for n, w in vms:
         path = os.path.join(a.outdir, f"queue_{n}.tsv")
         with open(path, "w") as out:
