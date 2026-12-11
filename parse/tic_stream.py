@@ -39,7 +39,7 @@ import time
 from collections import Counter
 
 import ijson
-
+csv.field_size_limit(sys.maxsize)
 RATE_COLS = [
     "provider_group_id", "billing_code", "billing_code_type", "negotiation_arrangement",
     "negotiated_type", "negotiated_rate", "billing_class", "service_code",
