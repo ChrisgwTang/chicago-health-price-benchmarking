@@ -19,7 +19,7 @@ ADSP 31011 Cloud-Native Data Engineering · Prof. Steve Barry · The University 
 | | |
 |---|---|
 | **Sources** | UnitedHealthcare / UMR TiC files · Blue Cross and Blue Shield of Illinois TiC files · NPPES provider registry |
-| **Volume processed** | **TBD TB** of decoded JSON streamed and parsed from **TBD** files (one UMR file ≈ 15 GB compressed → ≈ 295 GB of JSON) |
+| **Volume processed** | **10.7 TB** of decoded JSON streamed and parsed from **48** files (37 UMR + 11 BCBSIL; one UMR file ≈ 15 GB compressed → ≈ 295 GB of JSON) |
 | **Class tools** | Cloud Storage · Cloud SQL · Snowflake · Streamlit · Claude + MCP |
 | **Warehouse** | Star schema at one-price-per-row grain, SCD2 provider dimension, idempotent MERGE loads, 25 reconciliation checks |
 
@@ -396,9 +396,11 @@ Every hop is reconciled. One release end to end (Choice-Plus_8, Nov 2026):
 
 | Payer | Files | Compressed | Decoded JSON streamed and parsed | Rate rows kept |
 |---|---|---|---|---|
-| UMR | TBD | TBD | TBD | TBD |
+| UMR | 37 | TBD | 10.70 TB | 27,864,354 |
 | BCBSIL | 11 | 3.3 GB | 11.1 GB | 728,027 |
-| **Total** | **TBD** | **TBD** | **TBD TB** | **TBD** |
+| **Total** | **48** | **TBD** | **10.71 TB** | **28,592,381** |
+
+All 48 files finished (`status = complete`). UMR: 34 Dec-2026 employer / network files plus 3 Nov-2026 files (Choice-Plus_8, Children's of MN, HCA Richmond), each parsed in full even where employer files repeat their network's price table (§8.3). BCBSIL: 6 of the 11 files are the small Blue Advantage HMO sub-network files that list the codes but no attributable prices (0 rows kept, §12).
 
 **Performance.** One parse worker reads 16–25 MB/s of JSON, so a 15 GB file takes 3.5–5 h; throughput comes from ≈ 30 workers across VMs. The employer query over 29 M fact rows runs in 17 s on an X-Small warehouse (60 s auto-suspend); the SERVE layer pre-aggregates it so the app and Claude answer in under a second. Query profiles: `docs/figures/` (TBD).
 
