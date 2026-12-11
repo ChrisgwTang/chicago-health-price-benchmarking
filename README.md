@@ -396,11 +396,13 @@ Every hop is reconciled. One release end to end (Choice-Plus_8, Nov 2026):
 
 | Payer | Files | Compressed | Decoded JSON streamed and parsed | Rate rows kept |
 |---|---|---|---|---|
-| UMR | 37 | TBD | 10.70 TB | 27,864,354 |
+| UMR | 37 | ≈ 541 GB ¹ | 10.70 TB | 27,864,354 |
 | BCBSIL | 11 | 3.3 GB | 11.1 GB | 728,027 |
-| **Total** | **48** | **TBD** | **10.71 TB** | **28,592,381** |
+| **Total** | **48** | **≈ 0.54 TB** | **10.71 TB** | **28,592,381** |
 
 All 48 files finished (`status = complete`). UMR: 34 Dec-2026 employer / network files plus 3 Nov-2026 files (Choice-Plus_8, Children's of MN, HCA Richmond), each parsed in full even where employer files repeat their network's price table (§8.3). BCBSIL: 6 of the 11 files are the small Blue Advantage HMO sub-network files that list the codes but no attributable prices (0 rows kept, §12).
+
+¹ Compressed sizes come from each file's `source.json` (bytes counted by `tools/hash_tee.py` while landing): 34 Dec UMR files = 501.6 GB, BCBSIL = 3.3 GB. The 3 Nov UMR files were landed before `source.json` existed: Choice-Plus_8 is 9.38 GB (sha256 check above); Children's of MN and HCA Richmond are estimated at ≈ 14.9 GB each from the measured 19.8 : 1 decoded-to-compressed ratio. Gzip expands the JSON ≈ 20×, which is why 0.54 TB of downloads is 10.7 TB of parsing.
 
 **Performance.** One parse worker reads 16–25 MB/s of JSON, so a 15 GB file takes 3.5–5 h; throughput comes from ≈ 30 workers across VMs. The employer query over 29 M fact rows runs in 17 s on an X-Small warehouse (60 s auto-suspend); the SERVE layer pre-aggregates it so the app and Claude answer in under a second. Query profiles: `docs/figures/` (TBD).
 
