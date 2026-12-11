@@ -83,6 +83,17 @@ def test_billing_class_and_limit():
             queries.validate_limit(bad)
 
 
+def test_component_and_setting_validation():
+    assert queries.validate_component("Professional_Component") == "professional_component"
+    assert queries.validate_component(None) is None
+    assert queries.validate_setting("OFFICE") == "office"
+    for bad in ("pc", "26", "global; drop"):
+        with pytest.raises(queries.InvalidArgument):
+            queries.validate_component(bad)
+    with pytest.raises(queries.InvalidArgument):
+        queries.validate_setting("hospital")
+
+
 # ----------------------------------------------------------------------------- queries
 def test_every_result_carries_caveat_and_is_json():
     db = FakeDB()
@@ -106,7 +117,8 @@ def test_user_input_is_bound_not_formatted():
     sql, params = db.calls[-1]
     assert "60611" not in sql and "Choice-Plus_8" not in sql
     assert params == {"code": "45378", "billing_class": "professional", "zip_like": "60611%",
-                      "plan_name": "Choice-Plus_8", "limit": 5}
+                      "plan_name": "Choice-Plus_8", "price_component": "global", "setting": None,
+                      "limit": 5}
 
 
 def test_chicago_used_when_available():
@@ -124,6 +136,33 @@ def test_chicago_falls_back_to_national_with_note():
         assert r["scope"]["geography"] == "national"
         assert db.calls[-1][1]["geography"] == "national"
         assert r["note"] == queries.NO_CHICAGO_NOTE
+
+
+def test_compare_binds_component_and_setting():
+    db = FakeDB()
+    r = queries.compare_payers(db, "70553", billing_class="professional",
+                               price_component="professional_component", setting="facility")
+    sql, params = db.calls[-1]
+    assert "price_component = %(price_component)s" in sql and "setting = %(setting)s" in sql
+    assert params["price_component"] == "professional_component" and params["setting"] == "facility"
+    assert r["scope"]["price_component"] == "professional_component"
+    assert r["scope"]["setting"] == "facility"
+
+
+def test_benchmark_ratio_never_mixes_components():
+    rows = [
+        {"plan_name": "A", "billing_class": "professional", "price_component": "global",
+         "setting": "office", "median": 500.0},
+        {"plan_name": "B", "billing_class": "professional", "price_component": "global",
+         "setting": "office", "median": 800.0},
+        {"plan_name": "B", "billing_class": "professional",
+         "price_component": "professional_component", "setting": "facility", "median": 175.0},
+    ]
+    r = queries.benchmark_service(FakeDB(tables={"SERVICE_BENCHMARK": rows}), "70553")
+    by = {(x["plan_name"], x["price_component"]): x["median_vs_all_plans"] for x in r["rows"]}
+    assert by[("A", "global")] == round(500 / 650, 3)
+    assert by[("B", "global")] == round(800 / 650, 3)
+    assert by[("B", "professional_component")] == 1.0   # alone in its component
 
 
 def test_benchmark_ratio_within_billing_class():

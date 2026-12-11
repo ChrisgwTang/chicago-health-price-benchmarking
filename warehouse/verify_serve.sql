@@ -5,8 +5,9 @@
 -- INFO = number for the slides / README §7 ("Gold -> Platinum").
 --
 -- MART numbers are recomputed here from FACT_NEGOTIATED_RATE with the same rules
--- as build_serve.sql (latest release per plan, comparable, global, FFS, rate > 0),
--- so a mistake in build_serve.sql shows up as a FAIL instead of being copied.
+-- as build_serve.sql (latest release per plan, comparable, FFS, rate > 0, modifier
+-- '' / 26 / TC, price component + setting tagging), so a mistake in build_serve.sql
+-- shows up as a FAIL instead of being copied.
 -- =============================================================================
 USE WAREHOUSE HP_XS;
 USE DATABASE HEALTH_PRICE;
@@ -23,19 +24,48 @@ latest AS (
   WHERE recency = 1
 ),
 
-bench_src AS (                       -- benchmark-eligible fact rows, from MART
-  SELECT f.plan_sk, f.service_sk, f.billing_class, f.provider_group_sk
+eligible AS (
+  SELECT f.payer_sk, f.plan_sk, f.service_sk, f.billing_class, f.provider_group_sk, f.modifier_set,
+         CASE WHEN f.pos_code = '11' THEN 'office'
+              WHEN f.pos_code IN ('19', '21', '22', '23', '24') THEN 'facility'
+              WHEN f.pos_code = '81' THEN 'independent_lab'
+              ELSE 'other' END AS setting
   FROM MART.FACT_NEGOTIATED_RATE f
   JOIN latest l ON l.plan_sk = f.plan_sk AND l.release_sk = f.release_sk
-  WHERE f.is_comparable AND f.modifier_set = ''
+  WHERE f.is_comparable AND f.modifier_set IN ('', '26', 'TC')
     AND LOWER(COALESCE(f.negotiation_arrangement, 'ffs')) = 'ffs'
     AND f.negotiated_rate > 0
 ),
 
+payer_split AS (                    -- 26/TC rows >= 10 % of the payer's rows for the code
+  SELECT payer_sk, service_sk FROM eligible GROUP BY payer_sk, service_sk
+  HAVING COUNT_IF(modifier_set IN ('26', 'TC')) >= 0.10 * COUNT(*)
+),
+split_service AS (SELECT DISTINCT service_sk FROM payer_split),
+
+bench_src AS (                       -- benchmark-eligible fact rows with their component, from MART
+  SELECT e.plan_sk, e.service_sk, e.billing_class, e.setting, e.provider_group_sk,
+         CASE
+           WHEN e.modifier_set = '26'             THEN 'professional_component'
+           WHEN e.modifier_set = 'TC'             THEN 'technical_component'
+           WHEN e.billing_class = 'institutional' THEN 'facility_fee'
+           WHEN ss.service_sk IS NULL             THEN 'global'
+           WHEN ps.payer_sk IS NOT NULL           THEN 'global'
+           WHEN e.setting = 'facility'            THEN 'professional_component'
+           WHEN e.setting = 'office'              THEN 'global'
+           ELSE 'unresolved'
+         END AS price_component
+  FROM eligible e
+  LEFT JOIN split_service ss ON ss.service_sk = e.service_sk
+  LEFT JOIN payer_split ps   ON ps.service_sk = e.service_sk AND ps.payer_sk = e.payer_sk
+),
+
 mart AS (
-  SELECT (SELECT COUNT(*) FROM bench_src)                                       AS bench_rows,
-         (SELECT COUNT(*) FROM (SELECT DISTINCT plan_sk, service_sk, billing_class, provider_group_sk
-                                FROM bench_src))                                AS bench_units,
+  SELECT (SELECT COUNT_IF(price_component <> 'unresolved') FROM bench_src)      AS bench_rows,
+         (SELECT COUNT(*) FROM (SELECT DISTINCT plan_sk, service_sk, billing_class, price_component,
+                                       setting, provider_group_sk
+                                FROM bench_src WHERE price_component <> 'unresolved')) AS bench_units,
+         (SELECT COUNT_IF(price_component = 'unresolved') FROM bench_src)        AS unresolved_rows,
          (SELECT COUNT(*) FROM MART.FACT_NEGOTIATED_RATE)                       AS fact_rows,
          (SELECT COUNT_IF(is_comparable) FROM MART.FACT_NEGOTIATED_RATE)        AS comparable_rows,
          (SELECT COUNT(DISTINCT plan_sk) FROM MART.FACT_NEGOTIATED_RATE)        AS plans,
@@ -54,8 +84,26 @@ sb AS (
 
 sb_dup AS (
   SELECT COUNT(*) AS n FROM (
-    SELECT geography, plan_sk, billing_code, billing_class FROM SERVE.SERVICE_BENCHMARK
-    GROUP BY 1, 2, 3, 4 HAVING COUNT(*) > 1)
+    SELECT geography, plan_sk, billing_code, billing_class, price_component, setting
+    FROM SERVE.SERVICE_BENCHMARK
+    GROUP BY 1, 2, 3, 4, 5, 6 HAVING COUNT(*) > 1)
+),
+
+bad_component AS (                   -- only known components, never 'unresolved', in any SERVE table
+  SELECT (SELECT COUNT(*) FROM SERVE.SERVICE_BENCHMARK WHERE price_component NOT IN
+            ('global', 'professional_component', 'technical_component', 'facility_fee'))
+       + (SELECT COUNT(*) FROM SERVE.PROVIDER_LOOKUP WHERE price_component NOT IN
+            ('global', 'professional_component', 'technical_component', 'facility_fee'))
+       + (SELECT COUNT(*) FROM SERVE.CROSS_PAYER WHERE price_component NOT IN
+            ('global', 'professional_component', 'technical_component', 'facility_fee')) AS n
+),
+
+mixed_rule AS (                      -- a payer that splits a code by modifier is never tagged by POS
+  SELECT COUNT(*) AS n FROM (
+    SELECT payer_code, billing_code FROM SERVE.SERVICE_BENCHMARK
+    GROUP BY 1, 2
+    HAVING COUNT_IF(component_source = 'modifier') > 0
+       AND COUNT_IF(component_source = 'place_of_service') > 0)
 ),
 
 chicago_not_subset AS (              -- Chicago row must have a national row with >= groups
@@ -64,6 +112,7 @@ chicago_not_subset AS (              -- Chicago row must have a national row wit
   LEFT JOIN SERVE.SERVICE_BENCHMARK n
     ON n.geography = 'national' AND n.plan_sk = c.plan_sk
    AND n.billing_code = c.billing_code AND n.billing_class = c.billing_class
+   AND n.price_component = c.price_component AND n.setting = c.setting
   WHERE c.geography = 'chicago'
     AND (n.plan_sk IS NULL OR c.provider_groups > n.provider_groups OR c.fact_rows > n.fact_rows)
 ),
@@ -85,14 +134,16 @@ pl_not_chicago AS (
 
 pl_dup AS (
   SELECT COUNT(*) AS n FROM (
-    SELECT plan_sk, billing_code, billing_class, npi FROM SERVE.PROVIDER_LOOKUP
-    GROUP BY 1, 2, 3, 4 HAVING COUNT(*) > 1)
+    SELECT plan_sk, billing_code, billing_class, price_component, setting, npi
+    FROM SERVE.PROVIDER_LOOKUP
+    GROUP BY 1, 2, 3, 4, 5, 6 HAVING COUNT(*) > 1)
 ),
 
 pl_rank AS (                         -- every ZIP partition starts at rank 1
   SELECT COUNT(*) AS n FROM (
-    SELECT plan_sk, billing_code, billing_class, practice_zip FROM SERVE.PROVIDER_LOOKUP
-    GROUP BY 1, 2, 3, 4 HAVING MIN(rank_in_zip) <> 1 OR MAX(providers_in_zip) <> COUNT(*))
+    SELECT plan_sk, billing_code, billing_class, price_component, setting, practice_zip
+    FROM SERVE.PROVIDER_LOOKUP
+    GROUP BY 1, 2, 3, 4, 5, 6 HAVING MIN(rank_in_zip) <> 1 OR MAX(providers_in_zip) <> COUNT(*))
 ),
 
 cp AS (
@@ -138,7 +189,8 @@ rc_tie AS (                          -- cur_rows = comparable MART rows of that 
 
 build AS (
   SELECT COUNT(*) AS n, MAX(fact_rows) AS fact_rows, BOOLOR_AGG(chicago_available) AS chicago_available,
-         BOOLOR_AGG(cross_payer_available) AS cross_payer_available
+         BOOLOR_AGG(cross_payer_available) AS cross_payer_available,
+         MAX(unresolved_component_rows) AS unresolved_rows, MAX(split_services) AS split_services
   FROM SERVE.SERVE_BUILD
 ),
 
@@ -162,7 +214,14 @@ checks AS (
                         ELSE 'FAIL' END FROM mart m, sb s
   UNION ALL SELECT 'P1', 'PROVIDER_LOOKUP NPIs that are not current Chicago NPIs', '0', TO_VARCHAR(n),
                    IFF(n = 0, 'PASS', 'FAIL') FROM pl_not_chicago
-  UNION ALL SELECT 'P2', 'Duplicate PROVIDER_LOOKUP keys (plan, code, class, npi)', '0', TO_VARCHAR(n),
+  UNION ALL SELECT 'T1', 'SERVE rows with an unknown or unresolved price component', '0', TO_VARCHAR(n),
+                   IFF(n = 0, 'PASS', 'FAIL') FROM bad_component
+  UNION ALL SELECT 'T2', 'Payer x code tagged both by modifier and by place of service', '0', TO_VARCHAR(n),
+                   IFF(n = 0, 'PASS', 'FAIL') FROM mixed_rule
+  UNION ALL SELECT 'T3', 'Unresolved-component rows = SERVE_BUILD count', TO_VARCHAR(m.unresolved_rows),
+                   COALESCE(TO_VARCHAR(b.unresolved_rows), '-'),
+                   IFF(m.unresolved_rows = b.unresolved_rows, 'PASS', 'FAIL') FROM mart m, build b
+  UNION ALL SELECT 'P2', 'Duplicate PROVIDER_LOOKUP keys (plan, code, class, component, setting, npi)', '0', TO_VARCHAR(n),
                    IFF(n = 0, 'PASS', 'FAIL') FROM pl_dup
   UNION ALL SELECT 'P3', 'ZIP partitions whose rank does not start at 1', '0', TO_VARCHAR(n),
                    IFF(n = 0, 'PASS', 'FAIL') FROM pl_rank
@@ -196,6 +255,8 @@ checks AS (
   UNION ALL SELECT 'K5', 'RELEASE_CHANGE rows (0 until a plan has two releases)', '', TO_VARCHAR(n), 'INFO' FROM rc
   UNION ALL SELECT 'K6', 'Chicago data available to app / MCP', '',
                    TO_VARCHAR(chicago_available), 'INFO' FROM build
+  UNION ALL SELECT 'K7', 'Services split into 26/TC by at least one payer / unresolved rows left out', '',
+                   TO_VARCHAR(split_services) || ' / ' || TO_VARCHAR(unresolved_rows), 'INFO' FROM build
 )
 SELECT id, check_name, expected, actual, result
 FROM checks

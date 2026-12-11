@@ -71,11 +71,32 @@ One row per NPI that appears in our parsed provider groups. A reviewed mapping e
 
 Built by `warehouse/build_serve.sql` from MART only (full rebuild with `CREATE OR REPLACE … AS SELECT`, so re-running gives the same tables), checked by `warehouse/verify_serve.sql`, read by `app/app.py` and `mcp_server/server.py` through `serving/` with the read-only role `HP_SERVE_READER` (`warehouse/serve_role.sql`).
 
-**Benchmark price** (SERVICE_BENCHMARK, PROVIDER_LOOKUP, CROSS_PAYER): `is_comparable` AND `modifier_set = ''` (global price, no 26/TC split) AND fee-for-service AND `negotiated_rate > 0`, from the **latest release of each plan**. One price per provider group × plan × service × billing class = median over its place-of-service rows. An NPI's price = median over the provider groups (TINs) it bills under. Professional and institutional prices are never mixed.
+**Benchmark price** (SERVICE_BENCHMARK, PROVIDER_LOOKUP, CROSS_PAYER): `is_comparable` AND fee-for-service AND `negotiated_rate > 0` AND `modifier_set` in `''`, `26`, `TC` (other modifiers left out), from the **latest release of each plan**. One price per provider group × plan × service × billing class × price component × setting = median over its place-of-service rows in that setting. An NPI's price = median over the provider groups (TINs) it bills under. Billing classes, price components and settings are never mixed.
+
+**Price component and setting.** Payers label the professional / technical split of imaging differently: UHC/UMR publishes modifier `26` (read) and `TC` (scan) rows plus a no-modifier global price; BCBSIL publishes no 26/TC rows and prices the same code by place of service instead. Every price is tagged:
+
+| setting | POS codes |
+|---|---|
+| office | 11 |
+| facility | 19, 21, 22, 23, 24 |
+| independent_lab | 81 |
+| other | everything else (including `UNSPECIFIED`, `CSTM-00`) |
+
+| price_component | Rule (first match wins) |
+|---|---|
+| professional_component | modifier `26` |
+| technical_component | modifier `TC` |
+| facility_fee | institutional claim |
+| global | no modifier and the code is never split by any payer (`component_source = not_split`), or the payer splits this code with 26/TC (`modifier`) |
+| professional_component | no modifier, the code is split by another payer but not this one, professional claim in a facility setting (`place_of_service`) |
+| global | same, office setting (`place_of_service`) |
+| unresolved | same, independent_lab / other setting: left out of every benchmark, counted in COVERAGE and SERVE_BUILD |
+
+A code is "split" when a loaded payer publishes 26 or TC rows for at least 10 % of its prices for that code (no hard-coded CPT list); stray 26/TC rows below that share keep their modifier tag but do not change how the rest of the code is tagged. Cross-payer pairs require the same billing class, price component and setting.
 
 **Chicago:** a provider group is Chicago if any of its NPIs has a current `DIM_PROVIDER` version with `is_chicago = TRUE`; an NPI is Chicago if its own current version is. No Chicago rows exist until NPPES attributes are loaded (`scd2_provider.sql`); `SERVE_BUILD.chicago_available` tells the app and MCP server to fall back to national and say so.
 
-### SERVICE_BENCHMARK — one row per geography × plan × service × billing class
+### SERVICE_BENCHMARK — one row per geography × plan × service × billing class × price component × setting
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -85,35 +106,38 @@ Built by `warehouse/build_serve.sql` from MART only (full rebuild with `CREATE O
 | release_date / last_updated_on / date_mismatch | DATE / DATE / BOOLEAN | Latest release of the plan (DIM_RELEASE; release = filename date) |
 | billing_code / service_label | VARCHAR | From DIM_SERVICE |
 | billing_class | VARCHAR | professional / institutional |
+| price_component | VARCHAR | global / professional_component / technical_component / facility_fee (rules above) |
+| setting | VARCHAR | office / facility / independent_lab / other |
+| component_source | VARCHAR | How the component was set: modifier / place_of_service / not_split / institutional_claim |
 | provider_groups | NUMBER | Benchmark units (provider groups) behind the percentiles |
 | fact_rows | NUMBER | Fact rows collapsed into those units (POS rows) |
 | rate_min, p10, p25, median, p75, p90, rate_max, mean | NUMBER(…,2) | Distribution of the benchmark price over provider groups, dollars |
 | p90_over_p10 | NUMBER | Spread: p90 ÷ p10 |
 | built_at | TIMESTAMP_NTZ | Build time |
 
-### PROVIDER_LOOKUP — one row per Chicago NPI × plan × service × billing class
+### PROVIDER_LOOKUP — one row per Chicago NPI × plan × service × billing class × price component × setting
 
 | Column | Type | Meaning |
 |---|---|---|
 | payer_code / payer_name / plan_sk / plan_name / network_name / release_date | | As above |
-| billing_code / service_label / billing_class | VARCHAR | As above |
+| billing_code / service_label / billing_class / price_component / setting | VARCHAR | As above |
 | npi, provider_name, entity_type, primary_taxonomy, practice_city, practice_zip | VARCHAR | Current DIM_PROVIDER version (NPPES or reviewed Cloud SQL mapping) |
 | provider_groups | NUMBER | Provider groups (TINs) the NPI's price is taken over |
 | rate / rate_min / rate_max | NUMBER(…,2) | NPI benchmark price (median over its groups), and the lowest / highest underlying fact rate |
-| chicago_npi_median | NUMBER(…,2) | Median NPI price in Chicago for the same plan × service × class |
+| chicago_npi_median | NUMBER(…,2) | Median NPI price in Chicago for the same plan × service × class × component × setting |
 | pct_vs_chicago_median | NUMBER | rate ÷ chicago_npi_median − 1 (−0.20 = 20 % below) |
 | chicago_percentile | NUMBER | PERCENT_RANK of rate among Chicago NPIs (0 = lowest) for the same plan × service × class |
 | rank_in_zip / providers_in_zip | NUMBER | RANK by rate within the same plan × service × class × ZIP (1 = lowest) and the partition size |
 | built_at | TIMESTAMP_NTZ | Build time |
 
-### CROSS_PAYER — one row per geography × service × billing class × (plan A, plan B) from two payers
+### CROSS_PAYER — one row per geography × service × billing class × price component × setting × (plan A, plan B) from two payers
 
 Matched-provider comparison: only NPIs that both plans price. Plan A is the payer whose `payer_code` sorts first (`bcbsil` before `uhc`), so `a_over_b` reads BCBSIL ÷ UMR.
 
 | Column | Type | Meaning |
 |---|---|---|
 | geography | VARCHAR | `national` or `chicago` (the NPI is Chicago) |
-| billing_code / service_label / billing_class | VARCHAR | As above |
+| billing_code / service_label / billing_class / price_component / setting | VARCHAR | As above; both plans' prices have the same values |
 | payer_a_code, payer_a_name, plan_a_name, network_a | VARCHAR | Plan A |
 | payer_b_code, payer_b_name, plan_b_name, network_b | VARCHAR | Plan B |
 | shared_npis | NUMBER | NPIs priced by both plans |
@@ -136,6 +160,8 @@ Matched-provider comparison: only NPIs that both plans price. Plan A is the paye
 | fact_rows / source_rows | NUMBER | Fact rows, and source rows collapsed into them |
 | comparable_rows / global_comparable_rows / conflict_rows | NUMBER | Dollar-valued rows; of those with no modifier; rows with conflicting published rates |
 | share_comparable / share_global_comparable / share_conflict | NUMBER | The three counts ÷ fact_rows |
+| benchmark_rows / unresolved_component_rows | NUMBER | Latest release only: eligible rows used in benchmarks / imaging rows whose component cannot be told (left out) |
+| other_modifier_rows | NUMBER | Latest release only: comparable rows with modifiers other than 26/TC (e.g. U1, 27, QW, GT), left out |
 | provider_groups / npis | NUMBER | Distinct provider groups and NPIs priced |
 | npis_with_attrs / chicago_npis | NUMBER | NPIs with NPPES attributes; of those in Chicago |
 | chicago_fact_rows | NUMBER | Fact rows whose provider group has a Chicago NPI |
@@ -168,3 +194,5 @@ Comparable fact rows matched on provider group, POS, negotiated_type and modifie
 | npis_with_attrs / chicago_npis | NUMBER | Current DIM_PROVIDER versions with NPPES attributes / in Chicago |
 | chicago_available | BOOLEAN | Any Chicago NPI loaded; otherwise app and MCP fall back to national with a note |
 | cross_payer_available / release_change_available | BOOLEAN | CROSS_PAYER / RELEASE_CHANGE have rows |
+| split_services | NUMBER | Services that at least one payer splits with 26/TC |
+| unresolved_component_rows | NUMBER | Latest-release rows left out because their component is unknown |

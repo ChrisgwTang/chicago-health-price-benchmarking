@@ -68,6 +68,26 @@ def service_label(code: str) -> str:
     return f"{code} · {queries.SERVICES[code]}"
 
 
+COMPONENT_SHORT = {"global": "Global (whole service)",
+                   "professional_component": "Professional component (read only)",
+                   "technical_component": "Technical component (scan only)",
+                   "facility_fee": "Facility fee"}
+
+
+def component_label(value: str) -> str:
+    return COMPONENT_SHORT.get(value, value)
+
+
+def setting_label(value: str) -> str:
+    return queries.SETTINGS.get(value, value)
+
+
+def pick(container, label: str, options: list[str], preferred: list[str], fmt, help_text=None):
+    """Selectbox over the options present in the data, defaulting to the first preferred one."""
+    default = next((options.index(p) for p in preferred if p in options), 0)
+    return container.selectbox(label, options, index=default, format_func=fmt, help=help_text)
+
+
 def as_pct(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
     df = df.copy()
     for c in cols:
@@ -114,6 +134,16 @@ def employer_page() -> None:
         st.info("No comparable prices for this service and billing class yet.")
         return
 
+    c4, c5 = st.columns(2)
+    component = pick(c4, "Price component", sorted(df["price_component"].unique()),
+                     ["global", "facility_fee"], component_label,
+                     "What the price pays for. UHC marks imaging components with modifiers "
+                     "26/TC, BCBSIL by place of service; only like-for-like prices are compared.")
+    df = df[df["price_component"] == component]
+    setting = pick(c5, "Setting", sorted(df["setting"].unique()),
+                   ["office", "facility", "other"], setting_label)
+    df = df[df["setting"] == setting].reset_index(drop=True)
+
     plans = df["plan_name"].tolist()
     default = plans.index("Choice-Plus_8") if "Choice-Plus_8" in plans else 0
     mine = st.selectbox("My network / plan", plans, index=default)
@@ -152,14 +182,15 @@ def employer_page() -> None:
     st.caption("Line = p10–p90, bar = p25–p75, tick = median. " + queries.PRICE_DEFINITION)
 
     st.dataframe(
-        df[["payer_name", "network_name", "plan_name", "release_date", "provider_groups",
-            "p10", "p25", "median", "p75", "p90", "p90_over_p10", "median_vs_all_plans"]],
+        df[["payer_name", "network_name", "plan_name", "release_date", "component_source",
+            "provider_groups", "p10", "p25", "median", "p75", "p90", "p90_over_p10",
+            "median_vs_all_plans"]],
         hide_index=True, width="stretch",
         column_config={c: MONEY for c in ("p10", "p25", "median", "p75", "p90")})
 
     st.subheader("Same providers, two insurers")
     cmp_result = safe_ask("compare_payers", code=code, chicago_only=chicago_only,
-                          billing_class=billing_class)
+                          billing_class=billing_class, price_component=component, setting=setting)
     cmp = pd.DataFrame(cmp_result["rows"])
     if cmp.empty:
         st.info(cmp_result.get("note") or "No cross-insurer pairs yet.")
@@ -170,7 +201,9 @@ def employer_page() -> None:
             f"**{top['network_a'] or top['plan_a_name']}** ({top['payer_a_name']}) has a median of "
             f"**${top['median_a']:,.2f}** vs **${top['median_b']:,.2f}** for "
             f"**{top['network_b'] or top['plan_b_name']}** ({top['payer_b_name']}): "
-            f"**{top['a_over_b']:.2f}×**, cheaper at **{top['share_a_cheaper'] * 100:.0f}%** of them.")
+            f"**{top['a_over_b']:.2f}×** (per-provider median ratio **{top['median_of_ratios']:.2f}×**), "
+            f"cheaper at **{top['share_a_cheaper'] * 100:.0f}%** of them. "
+            f"Like for like: {component_label(component).lower()}, {setting_label(setting).lower()}.")
         st.dataframe(
             as_pct(cmp, ["share_of_a_shared", "share_a_cheaper", "share_b_cheaper", "share_same_price"])[
                 ["plan_a_name", "plan_b_name", "shared_npis", "share_of_a_shared", "median_a",
@@ -181,10 +214,12 @@ def employer_page() -> None:
 
     with st.expander("Save this comparison", icon=":material/bookmark_add:"):
         with st.form("save"):
-            name = st.text_input("Name", value=f"{mine} vs others · {code} · {billing_class}")
+            name = st.text_input("Name", value=f"{mine} vs others · {code} · {billing_class} · "
+                                               f"{component} · {setting}")
             who = st.text_input("Saved by", placeholder="your name")
             if st.form_submit_button("Save to Cloud SQL"):
                 save(name, code, who, {"plan_name": mine, "billing_class": billing_class,
+                                       "price_component": component, "setting": setting,
                                        "geography": result["scope"]["geography"]})
 
 
@@ -219,10 +254,19 @@ def employee_page() -> None:
     billing_class = c3.radio("Billing class", queries.BILLING_CLASSES, horizontal=True)
     plan_options = ["All plans"] + (sorted(plans["plan_name"].unique()) if not plans.empty else [])
     plan = c4.selectbox("Plan", plan_options)
+    c5, c6 = st.columns(2)
+    component = c5.selectbox("Price component", list(queries.PRICE_COMPONENTS),
+                             format_func=component_label,
+                             help="Global = the whole service. For imaging, a hospital physician "
+                                  "price is usually the professional component (read only).")
+    setting_choice = c6.selectbox("Setting", ["any"] + list(queries.SETTINGS),
+                                  format_func=lambda v: "Any setting" if v == "any" else setting_label(v))
 
     result = safe_ask("lookup_provider_rates", code=code, zip_prefix=zip_prefix,
                       billing_class=billing_class,
-                      plan_name=None if plan == "All plans" else plan, limit=queries.MAX_ROWS)
+                      plan_name=None if plan == "All plans" else plan, limit=queries.MAX_ROWS,
+                      price_component=component,
+                      setting=None if setting_choice == "any" else setting_choice)
     show_note(result)
     df = pd.DataFrame(result["rows"])
     if df.empty:
@@ -236,7 +280,7 @@ def employee_page() -> None:
 
     df = as_pct(df, ["pct_vs_chicago_median", "chicago_percentile"])
     st.dataframe(
-        df[["provider_name", "practice_zip", "primary_taxonomy", "plan_name", "rate",
+        df[["provider_name", "practice_zip", "primary_taxonomy", "plan_name", "setting", "rate",
             "chicago_npi_median", "pct_vs_chicago_median", "chicago_percentile",
             "rank_in_zip", "providers_in_zip", "npi"]],
         hide_index=True, width="stretch",
@@ -267,6 +311,10 @@ def coverage_page() -> None:
         st.dataframe(df, hide_index=True, width="stretch",
                      column_config={c: PCT for c in ("share_comparable", "share_global_comparable",
                                                      "share_conflict")})
+    if t.get("unresolved_component_rows"):
+        st.caption(f"{t['unresolved_component_rows']:,} imaging rows are left out of every benchmark: "
+                   "the file gives no modifier and a place of service other than office or facility, "
+                   "so it is not possible to tell whether the price is the read, the scan, or both.")
     if t["releases_with_date_mismatch"]:
         st.caption(f"{t['releases_with_date_mismatch']} release(s) have a file-name date that differs "
                    "from the date inside the file; both are kept and the release is defined by the "

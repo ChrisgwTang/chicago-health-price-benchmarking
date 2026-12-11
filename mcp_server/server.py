@@ -33,12 +33,23 @@ UnitedHealthcare/UMR and Blue Cross and Blue Shield of Illinois Transparency in 
 
 Services (CPT): {", ".join(f"{c} = {label}" for c, label in queries.SERVICES.items())}.
 
+Every price has a price_component and a setting, and comparisons are only valid within
+the same billing_class, price_component and setting:
+- price_component: global (whole service; for imaging read + scan), professional_component
+  (physician's read only), technical_component (scan only), facility_fee (institutional claim).
+- setting: office, facility (hospital / ASC), independent_lab, other.
+Insurers label imaging components differently: UHC/UMR uses modifiers 26/TC, BCBSIL uses
+the place of service (facility = professional component, office = global). The tools already
+align them, so never compare a professional_component price with a global price.
+
 How to answer well:
 - Start with list_services if you are unsure what is loaded.
 - "Is network X competitive?" -> benchmark_service (all networks) and compare_payers
   (same providers, two insurers). Prefer compare_payers for insurer-vs-insurer claims,
-  because it only compares NPIs that both insurers price.
-- "Cheapest providers near ZIP" -> lookup_provider_rates.
+  because it only compares NPIs that both insurers price, and quote median_of_ratios.
+- For imaging (70553, 73721) report global (office) and professional_component (facility)
+  separately. For office visits compare office with office and facility with facility.
+- "Cheapest providers near ZIP" -> lookup_provider_rates (defaults to global prices).
 - Never mix professional and institutional prices; say which one you are quoting.
 - If a result has a "note", tell the user (for example when Chicago data is not loaded
   and national rates are shown instead).
@@ -83,23 +94,29 @@ def list_services() -> dict:
 
 
 @mcp.tool(annotations=READ_ONLY)
-def benchmark_service(code: str, chicago_only: bool = True, billing_class: str | None = None) -> dict:
+def benchmark_service(code: str, chicago_only: bool = True, billing_class: str | None = None,
+                      price_component: str | None = None, setting: str | None = None) -> dict:
     """Price distribution (p10, p25, median, p75, p90) of one service for every loaded
-    network/plan, from the latest release of each plan.
+    network/plan, from the latest release of each plan, one row per billing class x
+    price component x setting.
 
     Args:
         code: CPT code, one of 70553, 73721, 45378, 80053, 99213.
         chicago_only: True = providers with a Chicago practice location (falls back to
             national, with a note, if Chicago locations are not loaded yet).
         billing_class: "professional" or "institutional"; omit for both (never mixed).
+        price_component: "global", "professional_component", "technical_component" or
+            "facility_fee"; omit for all (never mixed).
+        setting: "office", "facility", "independent_lab" or "other"; omit for all.
     """
     return _call(queries.benchmark_service, code, chicago_only=chicago_only,
-                 billing_class=billing_class)
+                 billing_class=billing_class, price_component=price_component, setting=setting)
 
 
 @mcp.tool(annotations=READ_ONLY)
 def lookup_provider_rates(code: str, zip_prefix: str, billing_class: str = "professional",
-                          plan_name: str | None = None, limit: int = 20) -> dict:
+                          plan_name: str | None = None, limit: int = 20,
+                          price_component: str = "global", setting: str | None = None) -> dict:
     """Chicago providers (NPIs) near a ZIP code with the lowest published price for one
     service, with each provider's rank in its ZIP and position vs the Chicago median.
 
@@ -109,24 +126,33 @@ def lookup_provider_rates(code: str, zip_prefix: str, billing_class: str = "prof
         billing_class: "professional" (physician) or "institutional" (facility).
         plan_name: optional, limit to one plan, e.g. "Choice-Plus_8".
         limit: rows to return, 1-50.
+        price_component: "global" (default: the whole service), "professional_component",
+            "technical_component" or "facility_fee".
+        setting: optional, "office", "facility", "independent_lab" or "other".
     """
     return _call(queries.lookup_provider_rates, code, zip_prefix, billing_class=billing_class,
-                 plan_name=plan_name, limit=limit)
+                 plan_name=plan_name, limit=limit, price_component=price_component,
+                 setting=setting)
 
 
 @mcp.tool(annotations=READ_ONLY)
-def compare_payers(code: str, chicago_only: bool = True, billing_class: str | None = None) -> dict:
-    """Compare two insurers on the SAME providers for one service: how many NPIs both
-    price, each insurer's median over those NPIs, the ratio (a_over_b, plan A / plan B),
-    and how often each is cheaper. Plan A is BCBSIL when BCBSIL is one of the pair.
+def compare_payers(code: str, chicago_only: bool = True, billing_class: str | None = None,
+                   price_component: str | None = None, setting: str | None = None) -> dict:
+    """Compare two insurers on the SAME providers for one service, like for like (same
+    billing class, price component and setting): how many NPIs both price, each insurer's
+    median over those NPIs, the ratio (a_over_b, plan A / plan B), the median of per-NPI
+    ratios, and how often each is cheaper. Plan A is BCBSIL when BCBSIL is one of the pair.
 
     Args:
         code: CPT code, one of 70553, 73721, 45378, 80053, 99213.
         chicago_only: True = Chicago NPIs only (falls back to national, with a note).
         billing_class: "professional" or "institutional"; omit for both (never mixed).
+        price_component: "global", "professional_component", "technical_component" or
+            "facility_fee"; omit for all (each row is one component).
+        setting: "office", "facility", "independent_lab" or "other"; omit for all.
     """
     return _call(queries.compare_payers, code, chicago_only=chicago_only,
-                 billing_class=billing_class)
+                 billing_class=billing_class, price_component=price_component, setting=setting)
 
 
 @mcp.tool(annotations=READ_ONLY)

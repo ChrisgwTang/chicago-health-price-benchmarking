@@ -9,12 +9,34 @@
 -- rebuilt from MART with CREATE OR REPLACE ... AS SELECT, so re-running gives the
 -- same result (idempotent).
 --
--- Comparable price used everywhere below ("benchmark price"):
---   is_comparable (dollar-valued) AND modifier_set = '' (global price, no 26/TC)
---   AND fee-for-service AND negotiated_rate > 0, from the LATEST release of each plan.
---   billing_class (professional / institutional) is never mixed.
--- Benchmark unit: one provider group (TIN + NPI set) per plan x service x class;
---   its price is the median over its place-of-service rows (POS rows rarely differ).
+-- Benchmark price ("comparable price") used everywhere below:
+--   is_comparable (dollar-valued) AND fee-for-service AND negotiated_rate > 0, from
+--   the LATEST release of each plan, modifier_set in ('', '26', 'TC') (other
+--   modifiers such as U1 / 27 / QW / GT are left out). billing_class is never mixed.
+--
+-- Price component (what the price pays for) and setting (where):
+--   Payers encode the professional / technical split of imaging differently.
+--   UHC/UMR uses modifiers; BCBSIL publishes no 26/TC rows and instead prices the
+--   same code differently by place of service. Every price is tagged so the app and
+--   MCP only ever compare like with like:
+--     setting          office (POS 11) | facility (19, 21, 22, 23, 24) |
+--                      independent_lab (81) | other (everything else)
+--     price_component  professional_component  modifier 26, or (payer without 26/TC
+--                                              for a split code) professional claim
+--                                              in a facility setting
+--                      technical_component     modifier TC
+--                      global                  no modifier, and the code is never split,
+--                                              or the payer splits it with modifiers,
+--                                              or (payer without 26/TC) office setting
+--                      facility_fee            institutional claim (facility's bill)
+--                      unresolved              payer without 26/TC for a split code,
+--                                              professional claim in independent_lab /
+--                                              other: left out of every benchmark and
+--                                              counted in COVERAGE
+--   A code is "split" if any payer publishes 26/TC rows for at least 10 % of its
+--   prices for that code (data-driven, no hard-coded CPT list). Cross-payer pairs require the same component AND setting.
+-- Benchmark unit: one provider group (TIN + NPI set) per plan x service x class x
+--   component x setting; its price is the median over its POS rows in that setting.
 --   Counting groups, not fact rows, stops the POS explode (~8x) from weighting prices.
 -- Chicago: a provider group is Chicago if any NPI in it has a current DIM_PROVIDER
 --   version with is_chicago = TRUE (same rule as employer_query.sql). An NPI is
@@ -55,25 +77,87 @@ FROM MART.BRIDGE_PROVIDER_GROUP b
 JOIN TMP_NPI n ON n.npi = b.npi
 GROUP BY b.provider_group_sk;
 
--- Benchmark price per provider group (latest release, comparable, global, FFS)
-CREATE OR REPLACE TEMPORARY TABLE TMP_GROUP_PRICE AS
-SELECT f.payer_sk, f.plan_sk, f.release_sk, f.service_sk, f.billing_class, f.provider_group_sk,
-       MEDIAN(f.negotiated_rate) AS rate,
-       MIN(f.negotiated_rate)    AS rate_min,
-       MAX(f.negotiated_rate)    AS rate_max,
-       COUNT(*)                  AS fact_rows
+-- Latest-release, comparable, FFS, positive rows with modifier '', 26 or TC, plus setting
+CREATE OR REPLACE TEMPORARY TABLE TMP_ELIGIBLE AS
+SELECT f.payer_sk, f.plan_sk, f.release_sk, f.service_sk, f.billing_class,
+       f.provider_group_sk, f.pos_code, f.modifier_set, f.negotiated_rate,
+       CASE WHEN f.pos_code = '11' THEN 'office'
+            WHEN f.pos_code IN ('19', '21', '22', '23', '24') THEN 'facility'
+            WHEN f.pos_code = '81' THEN 'independent_lab'
+            ELSE 'other' END AS setting
 FROM MART.FACT_NEGOTIATED_RATE f
 JOIN TMP_RELEASE_ORDER ro
   ON ro.plan_sk = f.plan_sk AND ro.release_sk = f.release_sk AND ro.recency = 1
 WHERE f.is_comparable
-  AND f.modifier_set = ''
+  AND f.modifier_set IN ('', '26', 'TC')
   AND LOWER(COALESCE(f.negotiation_arrangement, 'ffs')) = 'ffs'
-  AND f.negotiated_rate > 0
-GROUP BY f.payer_sk, f.plan_sk, f.release_sk, f.service_sk, f.billing_class, f.provider_group_sk;
+  AND f.negotiated_rate > 0;
+
+-- Which payer splits which service with 26 / TC modifiers. A payer counts as splitting
+-- a code only if 26/TC rows are at least 10 % of its eligible rows for that code, so a
+-- handful of stray 26 rows cannot turn a code such as a colonoscopy into a "split" code.
+CREATE OR REPLACE TEMPORARY TABLE TMP_PAYER_SPLIT AS
+SELECT payer_sk, service_sk
+FROM TMP_ELIGIBLE
+GROUP BY payer_sk, service_sk
+HAVING COUNT_IF(modifier_set IN ('26', 'TC')) >= 0.10 * COUNT(*);
+
+CREATE OR REPLACE TEMPORARY TABLE TMP_SPLIT_SERVICE AS
+SELECT DISTINCT service_sk FROM TMP_PAYER_SPLIT;
+
+-- Every eligible row tagged with its price component (rules in the header)
+CREATE OR REPLACE TEMPORARY TABLE TMP_TAGGED AS
+SELECT e.*,
+       CASE
+         WHEN e.modifier_set = '26'             THEN 'professional_component'
+         WHEN e.modifier_set = 'TC'             THEN 'technical_component'
+         WHEN e.billing_class = 'institutional' THEN 'facility_fee'
+         WHEN ss.service_sk IS NULL             THEN 'global'
+         WHEN ps.payer_sk IS NOT NULL           THEN 'global'
+         WHEN e.setting = 'facility'            THEN 'professional_component'
+         WHEN e.setting = 'office'              THEN 'global'
+         ELSE 'unresolved'
+       END AS price_component,
+       CASE
+         WHEN e.modifier_set IN ('26', 'TC')    THEN 'modifier'
+         WHEN e.billing_class = 'institutional' THEN 'institutional_claim'
+         WHEN ss.service_sk IS NULL             THEN 'not_split'
+         WHEN ps.payer_sk IS NOT NULL           THEN 'modifier'
+         ELSE 'place_of_service'
+       END AS component_source
+FROM TMP_ELIGIBLE e
+LEFT JOIN TMP_SPLIT_SERVICE ss ON ss.service_sk = e.service_sk
+LEFT JOIN TMP_PAYER_SPLIT ps   ON ps.service_sk = e.service_sk AND ps.payer_sk = e.payer_sk;
+
+-- Benchmark price per provider group x component x setting
+CREATE OR REPLACE TEMPORARY TABLE TMP_GROUP_PRICE AS
+SELECT payer_sk, plan_sk, release_sk, service_sk, billing_class, price_component, setting,
+       provider_group_sk,
+       ANY_VALUE(component_source) AS component_source,
+       MEDIAN(negotiated_rate)     AS rate,
+       MIN(negotiated_rate)        AS rate_min,
+       MAX(negotiated_rate)        AS rate_max,
+       COUNT(*)                    AS fact_rows
+FROM TMP_TAGGED
+WHERE price_component <> 'unresolved'
+GROUP BY payer_sk, plan_sk, release_sk, service_sk, billing_class, price_component, setting,
+         provider_group_sk;
+
+-- NPIs worth pricing one by one: Chicago NPIs (employee lookup) and NPIs priced by
+-- two or more payers (matched cross-payer comparison). Keeps TMP_NPI_PRICE small.
+CREATE OR REPLACE TEMPORARY TABLE TMP_NEEDED_NPI AS
+SELECT b.npi
+FROM (SELECT DISTINCT payer_sk, provider_group_sk FROM TMP_GROUP_PRICE) g
+JOIN MART.BRIDGE_PROVIDER_GROUP b ON b.provider_group_sk = g.provider_group_sk
+GROUP BY b.npi
+HAVING COUNT(DISTINCT g.payer_sk) >= 2
+UNION
+SELECT npi FROM TMP_NPI WHERE is_chicago;
 
 -- Benchmark price per NPI: median over the provider groups (TINs) the NPI bills under
 CREATE OR REPLACE TEMPORARY TABLE TMP_NPI_PRICE AS
-SELECT gp.payer_sk, gp.plan_sk, gp.release_sk, gp.service_sk, gp.billing_class, b.npi,
+SELECT gp.payer_sk, gp.plan_sk, gp.release_sk, gp.service_sk, gp.billing_class,
+       gp.price_component, gp.setting, b.npi,
        MEDIAN(gp.rate)                       AS rate,
        MIN(gp.rate_min)                      AS rate_min,
        MAX(gp.rate_max)                      AS rate_max,
@@ -81,12 +165,14 @@ SELECT gp.payer_sk, gp.plan_sk, gp.release_sk, gp.service_sk, gp.billing_class, 
        ANY_VALUE(COALESCE(n.is_chicago, FALSE)) AS is_chicago
 FROM TMP_GROUP_PRICE gp
 JOIN MART.BRIDGE_PROVIDER_GROUP b ON b.provider_group_sk = gp.provider_group_sk
-LEFT JOIN TMP_NPI n ON n.npi = b.npi
-GROUP BY gp.payer_sk, gp.plan_sk, gp.release_sk, gp.service_sk, gp.billing_class, b.npi;
+JOIN TMP_NEEDED_NPI nn            ON nn.npi = b.npi
+LEFT JOIN TMP_NPI n               ON n.npi = b.npi
+GROUP BY gp.payer_sk, gp.plan_sk, gp.release_sk, gp.service_sk, gp.billing_class,
+         gp.price_component, gp.setting, b.npi;
 
 -- -----------------------------------------------------------------------------
--- 1. SERVICE_BENCHMARK: percentiles per plan x service x billing class x geography
---    Employer page, MCP benchmark_service / list_services
+-- 1. SERVICE_BENCHMARK: percentiles per geography x plan x service x class x
+--    component x setting. Employer page, MCP benchmark_service / list_services
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE TABLE SERVICE_BENCHMARK COPY GRANTS AS
 WITH units AS (
@@ -99,6 +185,8 @@ WITH units AS (
 ),
 agg AS (
   SELECT geography, payer_sk, plan_sk, release_sk, service_sk, billing_class,
+         price_component, setting,
+         ANY_VALUE(component_source)                         AS component_source,
          COUNT(*)                                            AS provider_groups,
          SUM(fact_rows)                                      AS fact_rows,
          MIN(rate)                                           AS rate_min,
@@ -110,13 +198,15 @@ agg AS (
          MAX(rate)                                           AS rate_max,
          AVG(rate)                                           AS mean
   FROM units
-  GROUP BY geography, payer_sk, plan_sk, release_sk, service_sk, billing_class
+  GROUP BY geography, payer_sk, plan_sk, release_sk, service_sk, billing_class,
+           price_component, setting
 )
 SELECT a.geography,
        py.payer_code, py.payer_name,
        pl.plan_sk, pl.plan_name, pl.network_name, pl.administrator,
        r.filename_date AS release_date, r.last_updated_on, r.date_mismatch,
        s.billing_code, s.service_label, a.billing_class,
+       a.price_component, a.setting, a.component_source,
        a.provider_groups, a.fact_rows,
        ROUND(a.rate_min, 2) AS rate_min, ROUND(a.p10, 2) AS p10, ROUND(a.p25, 2) AS p25,
        ROUND(a.median, 2) AS median, ROUND(a.p75, 2) AS p75, ROUND(a.p90, 2) AS p90,
@@ -130,8 +220,8 @@ JOIN MART.DIM_RELEASE r  ON r.release_sk = a.release_sk
 JOIN MART.DIM_SERVICE s  ON s.service_sk = a.service_sk;
 
 -- -----------------------------------------------------------------------------
--- 2. PROVIDER_LOOKUP: Chicago NPIs with their price and rank
---    Employee page, MCP lookup_provider_rates. Empty until NPPES is loaded.
+-- 2. PROVIDER_LOOKUP: Chicago NPIs with their price and rank, per component x
+--    setting. Employee page, MCP lookup_provider_rates. Empty until NPPES is loaded.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE TABLE PROVIDER_LOOKUP COPY GRANTS AS
 WITH chi AS (
@@ -143,19 +233,23 @@ WITH chi AS (
 ),
 ranked AS (
   SELECT c.*,
-         MEDIAN(c.rate) OVER (PARTITION BY c.plan_sk, c.service_sk, c.billing_class)
+         MEDIAN(c.rate) OVER (PARTITION BY c.plan_sk, c.service_sk, c.billing_class,
+                                           c.price_component, c.setting)
            AS chicago_npi_median,
-         PERCENT_RANK() OVER (PARTITION BY c.plan_sk, c.service_sk, c.billing_class
+         PERCENT_RANK() OVER (PARTITION BY c.plan_sk, c.service_sk, c.billing_class,
+                                           c.price_component, c.setting
                               ORDER BY c.rate) AS chicago_percentile,
-         RANK() OVER (PARTITION BY c.plan_sk, c.service_sk, c.billing_class, c.practice_zip
+         RANK() OVER (PARTITION BY c.plan_sk, c.service_sk, c.billing_class,
+                                   c.price_component, c.setting, c.practice_zip
                       ORDER BY c.rate) AS rank_in_zip,
-         COUNT(*) OVER (PARTITION BY c.plan_sk, c.service_sk, c.billing_class, c.practice_zip)
+         COUNT(*) OVER (PARTITION BY c.plan_sk, c.service_sk, c.billing_class,
+                                     c.price_component, c.setting, c.practice_zip)
            AS providers_in_zip
   FROM chi c
 )
 SELECT py.payer_code, py.payer_name, pl.plan_sk, pl.plan_name, pl.network_name,
        r.filename_date AS release_date,
-       s.billing_code, s.service_label, k.billing_class,
+       s.billing_code, s.service_label, k.billing_class, k.price_component, k.setting,
        k.npi, k.provider_name, k.entity_type, k.primary_taxonomy,
        k.practice_city, k.practice_zip,
        k.provider_groups,
@@ -172,9 +266,10 @@ JOIN MART.DIM_RELEASE r ON r.release_sk = k.release_sk
 JOIN MART.DIM_SERVICE s ON s.service_sk = k.service_sk;
 
 -- -----------------------------------------------------------------------------
--- 3. CROSS_PAYER: the same NPIs priced by two payers (matched-provider comparison)
---    Plan A is the payer that sorts first by payer_code ('bcbsil' < 'uhc'), so
---    a_over_b reads "BCBSIL / UMR". MCP compare_payers, employer page.
+-- 3. CROSS_PAYER: the same NPIs priced by two payers, same component AND setting
+--    (matched-provider, like-for-like comparison). Plan A is the payer that sorts
+--    first by payer_code ('bcbsil' < 'uhc'), so a_over_b reads "BCBSIL / UMR".
+--    MCP compare_payers, employer page.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE TABLE CROSS_PAYER COPY GRANTS AS
 WITH p AS (
@@ -183,10 +278,12 @@ WITH p AS (
 ),
 pairs AS (
   SELECT a.plan_sk AS plan_a_sk, b.plan_sk AS plan_b_sk, a.service_sk, a.billing_class,
+         a.price_component, a.setting,
          a.npi, a.rate AS rate_a, b.rate AS rate_b, a.is_chicago
   FROM p a
   JOIN p b
     ON b.service_sk = a.service_sk AND b.billing_class = a.billing_class
+   AND b.price_component = a.price_component AND b.setting = a.setting
    AND b.npi = a.npi AND a.payer_code < b.payer_code
 ),
 geo AS (
@@ -194,15 +291,19 @@ geo AS (
   UNION ALL
   SELECT pairs.*, 'chicago' AS geography FROM pairs WHERE is_chicago
 ),
-plan_npis AS (                       -- NPIs priced by each plan, for overlap shares
-  SELECT plan_sk, service_sk, billing_class, 'national' AS geography, COUNT(*) AS npis
-  FROM TMP_NPI_PRICE GROUP BY plan_sk, service_sk, billing_class
+plan_npis AS (                       -- NPIs priced by each plan (all NPIs), for overlap shares
+  SELECT gp.plan_sk, gp.service_sk, gp.billing_class, gp.price_component, gp.setting,
+         'national' AS geography, COUNT(DISTINCT b.npi) AS npis
+  FROM TMP_GROUP_PRICE gp
+  JOIN MART.BRIDGE_PROVIDER_GROUP b ON b.provider_group_sk = gp.provider_group_sk
+  GROUP BY gp.plan_sk, gp.service_sk, gp.billing_class, gp.price_component, gp.setting
   UNION ALL
-  SELECT plan_sk, service_sk, billing_class, 'chicago', COUNT(*)
-  FROM TMP_NPI_PRICE WHERE is_chicago GROUP BY plan_sk, service_sk, billing_class
+  SELECT plan_sk, service_sk, billing_class, price_component, setting, 'chicago', COUNT(*)
+  FROM TMP_NPI_PRICE WHERE is_chicago
+  GROUP BY plan_sk, service_sk, billing_class, price_component, setting
 ),
 agg AS (
-  SELECT geography, plan_a_sk, plan_b_sk, service_sk, billing_class,
+  SELECT geography, plan_a_sk, plan_b_sk, service_sk, billing_class, price_component, setting,
          COUNT(*)                       AS shared_npis,
          MEDIAN(rate_a)                 AS median_a,
          MEDIAN(rate_b)                 AS median_b,
@@ -211,9 +312,10 @@ agg AS (
          COUNT_IF(rate_a > rate_b)      AS b_cheaper,
          COUNT_IF(rate_a = rate_b)      AS same_price
   FROM geo
-  GROUP BY geography, plan_a_sk, plan_b_sk, service_sk, billing_class
+  GROUP BY geography, plan_a_sk, plan_b_sk, service_sk, billing_class, price_component, setting
 )
 SELECT g.geography, s.billing_code, s.service_label, g.billing_class,
+       g.price_component, g.setting,
        pya.payer_code AS payer_a_code, pya.payer_name AS payer_a_name,
        pla.plan_name AS plan_a_name, pla.network_name AS network_a,
        pyb.payer_code AS payer_b_code, pyb.payer_name AS payer_b_name,
@@ -235,14 +337,18 @@ JOIN MART.DIM_PAYER pya ON pya.payer_sk = pla.payer_sk
 JOIN MART.DIM_PAYER pyb ON pyb.payer_sk = plb.payer_sk
 LEFT JOIN plan_npis na
   ON na.plan_sk = g.plan_a_sk AND na.service_sk = g.service_sk
- AND na.billing_class = g.billing_class AND na.geography = g.geography
+ AND na.billing_class = g.billing_class AND na.price_component = g.price_component
+ AND na.setting = g.setting AND na.geography = g.geography
 LEFT JOIN plan_npis nb
   ON nb.plan_sk = g.plan_b_sk AND nb.service_sk = g.service_sk
- AND nb.billing_class = g.billing_class AND nb.geography = g.geography;
+ AND nb.billing_class = g.billing_class AND nb.price_component = g.price_component
+ AND nb.setting = g.setting AND nb.geography = g.geography;
 
 -- -----------------------------------------------------------------------------
 -- 4. COVERAGE: how much of each loaded file supports a valid comparison
 --    One row per plan x release (all releases). Coverage page, MCP data_coverage.
+--    benchmark_rows / unresolved_component_rows / other_modifier_rows describe the
+--    latest release only (NULL for older releases).
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE TABLE COVERAGE COPY GRANTS AS
 WITH f AS (
@@ -251,9 +357,17 @@ WITH f AS (
          SUM(source_row_count)                          AS source_rows,
          COUNT_IF(is_comparable)                        AS comparable_rows,
          COUNT_IF(is_comparable AND modifier_set = '')  AS global_comparable_rows,
+         COUNT_IF(is_comparable AND modifier_set NOT IN ('', '26', 'TC')) AS other_modifier_rows,
          COUNT_IF(has_rate_conflict)                    AS conflict_rows,
          COUNT(DISTINCT provider_group_sk)              AS provider_groups
   FROM MART.FACT_NEGOTIATED_RATE
+  GROUP BY plan_sk, release_sk
+),
+tagged AS (
+  SELECT plan_sk, release_sk,
+         COUNT_IF(price_component <> 'unresolved') AS benchmark_rows,
+         COUNT_IF(price_component = 'unresolved')  AS unresolved_component_rows
+  FROM TMP_TAGGED
   GROUP BY plan_sk, release_sk
 ),
 grp AS (
@@ -289,6 +403,9 @@ SELECT py.payer_code, py.payer_name, pl.plan_sk, pl.plan_name, pl.network_name, 
        ROUND(f.comparable_rows / NULLIF(f.fact_rows, 0), 4)        AS share_comparable,
        ROUND(f.global_comparable_rows / NULLIF(f.fact_rows, 0), 4) AS share_global_comparable,
        ROUND(f.conflict_rows / NULLIF(f.fact_rows, 0), 4)          AS share_conflict,
+       t.benchmark_rows,
+       t.unresolved_component_rows,
+       IFF(ro.recency = 1, f.other_modifier_rows, NULL) AS other_modifier_rows,
        f.provider_groups,
        COALESCE(n.npis, 0) AS npis, COALESCE(n.npis_with_attrs, 0) AS npis_with_attrs,
        COALESCE(n.chicago_npis, 0) AS chicago_npis,
@@ -299,14 +416,16 @@ JOIN MART.DIM_PLAN pl    ON pl.plan_sk = f.plan_sk
 JOIN MART.DIM_PAYER py   ON py.payer_sk = pl.payer_sk
 JOIN MART.DIM_RELEASE r  ON r.release_sk = f.release_sk
 JOIN TMP_RELEASE_ORDER ro ON ro.plan_sk = f.plan_sk AND ro.release_sk = f.release_sk
-LEFT JOIN npis n  ON n.plan_sk = f.plan_sk AND n.release_sk = f.release_sk
-LEFT JOIN chi c   ON c.plan_sk = f.plan_sk AND c.release_sk = f.release_sk
+LEFT JOIN tagged t ON t.plan_sk = f.plan_sk AND t.release_sk = f.release_sk
+LEFT JOIN npis n   ON n.plan_sk = f.plan_sk AND n.release_sk = f.release_sk
+LEFT JOIN chi c    ON c.plan_sk = f.plan_sk AND c.release_sk = f.release_sk
 LEFT JOIN files fl ON fl.plan_sk = f.plan_sk AND fl.release_sk = f.release_sk;
 
 -- -----------------------------------------------------------------------------
 -- 5. RELEASE_CHANGE: what changed between consecutive releases of the same plan
 --    Matches comparable fact rows on the grain without the release (provider group,
---    service, class, POS, negotiated_type, modifiers). Empty until a plan has 2 releases.
+--    service, class, POS, negotiated_type, modifiers), so components and settings
+--    are already kept apart. Empty until a plan has 2 releases.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE TABLE RELEASE_CHANGE COPY GRANTS AS
 WITH pairs AS (
@@ -389,7 +508,9 @@ SELECT CURRENT_TIMESTAMP()::TIMESTAMP_NTZ                              AS built_
        (SELECT COUNT(*) FROM TMP_NPI WHERE is_chicago)                 AS chicago_npis,
        (SELECT COUNT(*) FROM TMP_NPI WHERE is_chicago) > 0             AS chicago_available,
        (SELECT COUNT(*) FROM CROSS_PAYER) > 0                          AS cross_payer_available,
-       (SELECT COUNT(*) FROM RELEASE_CHANGE) > 0                       AS release_change_available;
+       (SELECT COUNT(*) FROM RELEASE_CHANGE) > 0                       AS release_change_available,
+       (SELECT COUNT(*) FROM TMP_SPLIT_SERVICE)                        AS split_services,
+       (SELECT COUNT_IF(price_component = 'unresolved') FROM TMP_TAGGED) AS unresolved_component_rows;
 
 -- -----------------------------------------------------------------------------
 -- 7. What was built (screenshot for the slides)
@@ -400,5 +521,13 @@ UNION ALL SELECT 'CROSS_PAYER',     COUNT(*) FROM CROSS_PAYER
 UNION ALL SELECT 'COVERAGE',        COUNT(*) FROM COVERAGE
 UNION ALL SELECT 'RELEASE_CHANGE',  COUNT(*) FROM RELEASE_CHANGE
 UNION ALL SELECT 'SERVE_BUILD',     COUNT(*) FROM SERVE_BUILD;
+
+-- How each payer's prices were tagged (check the component rule per service)
+SELECT payer_code, billing_code, billing_class, price_component, setting, component_source,
+       SUM(provider_groups) AS provider_groups, ROUND(MEDIAN(median), 2) AS median_of_plan_medians
+FROM SERVICE_BENCHMARK
+WHERE geography = 'chicago'
+GROUP BY 1, 2, 3, 4, 5, 6
+ORDER BY billing_code, billing_class, price_component, setting, payer_code;
 
 SELECT * FROM SERVE_BUILD;

@@ -4,6 +4,11 @@ Every function validates its arguments, binds them as parameters (no string
 formatting of user input into SQL) and returns a dict with the rows plus the scope
 caveat, so the caller (Streamlit or Claude) always has the caveat next to the numbers.
 `db` is anything with .query(sql, params) -> list[dict], normally serving.db.ServeDB.
+
+Every price carries a price_component (what it pays for) and a setting (where), set
+in warehouse/build_serve.sql, and comparisons only ever pair the same component and
+setting: UHC/UMR marks imaging components with modifiers 26/TC, BCBSIL by place of
+service, so comparing "no modifier" prices would compare different things.
 """
 from __future__ import annotations
 
@@ -22,11 +27,27 @@ SERVICES = {
     "99213": "Office visit, established patient, low complexity",
 }
 BILLING_CLASSES = ("professional", "institutional")
+PRICE_COMPONENTS = {
+    "global": "Global: the whole service (for imaging: read + scan)",
+    "professional_component": "Professional component: the physician's read and report only",
+    "technical_component": "Technical component: the scan only (equipment, staff)",
+    "facility_fee": "Facility fee: the hospital / facility claim (institutional)",
+}
+SETTINGS = {
+    "office": "Office (POS 11)",
+    "facility": "Hospital / facility (POS 19, 21, 22, 23, 24)",
+    "independent_lab": "Independent laboratory (POS 81)",
+    "other": "Other or unspecified place of service",
+}
 MAX_ROWS = 50
 
-PRICE_DEFINITION = ("Global (no-modifier), fee-for-service, dollar-valued prices from the latest "
-                    "release of each plan; one price per provider group (TIN + NPI set); "
-                    "professional and institutional prices are never mixed.")
+PRICE_DEFINITION = (
+    "Fee-for-service, dollar-valued prices from the latest release of each plan; one price per "
+    "provider group (TIN + NPI set) per price component and setting. Professional and "
+    "institutional claims, price components (global / professional component / technical "
+    "component / facility fee) and settings (office / facility / independent lab / other) are "
+    "never mixed. UHC marks imaging components with modifiers 26/TC; BCBSIL by place of "
+    "service (facility = professional component, office = global).")
 NO_CHICAGO_NOTE = ("Chicago filter not available yet: NPPES provider locations are not loaded, "
                    "so these are national rates for the same plans.")
 
@@ -48,15 +69,27 @@ def validate_code(code: Any) -> str:
     return value
 
 
-def validate_billing_class(billing_class: Any, allow_none: bool = True) -> str | None:
-    if billing_class is None or (allow_none and str(billing_class).strip() == ""):
+def _validate_choice(value: Any, choices, name: str, allow_none: bool) -> str | None:
+    if value is None or str(value).strip() == "":
         if allow_none:
             return None
-        raise InvalidArgument("billing_class is required: professional or institutional.")
-    value = str(billing_class).strip().lower()
-    if value not in BILLING_CLASSES:
-        raise InvalidArgument(f"billing_class must be one of {', '.join(BILLING_CLASSES)}.")
-    return value
+        raise InvalidArgument(f"{name} is required: one of {', '.join(choices)}.")
+    out = str(value).strip().lower()
+    if out not in choices:
+        raise InvalidArgument(f"{name} must be one of {', '.join(choices)}.")
+    return out
+
+
+def validate_billing_class(billing_class: Any, allow_none: bool = True) -> str | None:
+    return _validate_choice(billing_class, BILLING_CLASSES, "billing_class", allow_none)
+
+
+def validate_component(price_component: Any, allow_none: bool = True) -> str | None:
+    return _validate_choice(price_component, tuple(PRICE_COMPONENTS), "price_component", allow_none)
+
+
+def validate_setting(setting: Any, allow_none: bool = True) -> str | None:
+    return _validate_choice(setting, tuple(SETTINGS), "setting", allow_none)
 
 
 def validate_zip_prefix(zip_prefix: Any) -> str:
@@ -90,9 +123,11 @@ SQL_BUILD = "SELECT * FROM SERVE_BUILD"
 
 SQL_SERVICES = """
 SELECT billing_code, service_label, billing_class,
+       LISTAGG(DISTINCT price_component, ', ') WITHIN GROUP (ORDER BY price_component)
+         AS price_components,
+       LISTAGG(DISTINCT setting, ', ') WITHIN GROUP (ORDER BY setting) AS settings,
        COUNT(DISTINCT plan_sk) AS plans,
        COUNT(DISTINCT payer_code) AS payers,
-       SUM(provider_groups) AS provider_groups,
        MAX(release_date) AS latest_release
 FROM SERVICE_BENCHMARK
 WHERE geography = 'national'
@@ -108,17 +143,20 @@ ORDER BY payer_code, plan_name
 
 SQL_BENCHMARK = """
 SELECT geography, payer_code, payer_name, plan_name, network_name, release_date, date_mismatch,
-       billing_code, service_label, billing_class, provider_groups,
-       rate_min, p10, p25, median, p75, p90, rate_max, p90_over_p10
+       billing_code, service_label, billing_class, price_component, setting, component_source,
+       provider_groups, rate_min, p10, p25, median, p75, p90, rate_max, p90_over_p10
 FROM SERVICE_BENCHMARK
 WHERE billing_code = %(code)s
   AND geography = %(geography)s
   AND (%(billing_class)s IS NULL OR billing_class = %(billing_class)s)
-ORDER BY billing_class, median
+  AND (%(price_component)s IS NULL OR price_component = %(price_component)s)
+  AND (%(setting)s IS NULL OR setting = %(setting)s)
+ORDER BY billing_class, price_component, setting, median
 """
 
 SQL_LOOKUP = """
 SELECT payer_name, plan_name, network_name, release_date, billing_code, service_label, billing_class,
+       price_component, setting,
        npi, provider_name, entity_type, primary_taxonomy, practice_city, practice_zip,
        rate, chicago_npi_median, pct_vs_chicago_median, chicago_percentile,
        rank_in_zip, providers_in_zip
@@ -126,13 +164,15 @@ FROM PROVIDER_LOOKUP
 WHERE billing_code = %(code)s
   AND billing_class = %(billing_class)s
   AND practice_zip LIKE %(zip_like)s
+  AND (%(price_component)s IS NULL OR price_component = %(price_component)s)
+  AND (%(setting)s IS NULL OR setting = %(setting)s)
   AND (%(plan_name)s IS NULL OR plan_name = %(plan_name)s)
 ORDER BY rate, provider_name, plan_name
 LIMIT %(limit)s
 """
 
 SQL_COMPARE = """
-SELECT geography, billing_code, service_label, billing_class,
+SELECT geography, billing_code, service_label, billing_class, price_component, setting,
        payer_a_name, plan_a_name, network_a, payer_b_name, plan_b_name, network_b,
        shared_npis, npis_a, npis_b, share_of_a_shared,
        median_a, median_b, a_over_b, median_of_ratios,
@@ -141,7 +181,9 @@ FROM CROSS_PAYER
 WHERE billing_code = %(code)s
   AND geography = %(geography)s
   AND (%(billing_class)s IS NULL OR billing_class = %(billing_class)s)
-ORDER BY billing_class, shared_npis DESC
+  AND (%(price_component)s IS NULL OR price_component = %(price_component)s)
+  AND (%(setting)s IS NULL OR setting = %(setting)s)
+ORDER BY billing_class, price_component, setting, shared_npis DESC
 """
 
 SQL_COVERAGE = """
@@ -149,6 +191,7 @@ SELECT payer_code, payer_name, plan_name, network_name, release_date, last_updat
        date_mismatch, is_latest_release, source_files, fact_rows, source_rows,
        comparable_rows, global_comparable_rows, conflict_rows,
        share_comparable, share_global_comparable, share_conflict,
+       benchmark_rows, unresolved_component_rows, other_modifier_rows,
        provider_groups, npis, npis_with_attrs, chicago_npis, chicago_fact_rows
 FROM COVERAGE
 ORDER BY payer_code, plan_name, release_date
@@ -187,11 +230,17 @@ def resolve_geography(db: Database, chicago_only: bool) -> tuple[str, str | None
     return "national", NO_CHICAGO_NOTE
 
 
+def _join_notes(*notes: str | None) -> str | None:
+    kept = [n for n in notes if n]
+    return " ".join(kept) if kept else None
+
+
 # --------------------------------------------------------------------------- questions
 def list_services(db: Database) -> dict[str, Any]:
     rows = db.query(SQL_SERVICES)
     info = build_info(db)
     scope = {"price_definition": PRICE_DEFINITION,
+             "price_components": PRICE_COMPONENTS, "settings": SETTINGS,
              "chicago_available": bool(info.get("chicago_available")),
              "plans_loaded": info.get("plans"), "built_at": info.get("built_at")}
     return _result(rows, scope)
@@ -202,33 +251,44 @@ def list_plans(db: Database) -> list[dict[str, Any]]:
 
 
 def benchmark_service(db: Database, code: Any, chicago_only: bool = True,
-                      billing_class: Any = None) -> dict[str, Any]:
+                      billing_class: Any = None, price_component: Any = None,
+                      setting: Any = None) -> dict[str, Any]:
     code = validate_code(code)
     billing_class = validate_billing_class(billing_class)
+    price_component = validate_component(price_component)
+    setting = validate_setting(setting)
     geography, note = resolve_geography(db, bool(chicago_only))
     rows = db.query(SQL_BENCHMARK, {"code": code, "geography": geography,
-                                    "billing_class": billing_class})
-    # Each plan's median relative to the median of all plans' medians (same class)
-    by_class: dict[str, list[float]] = {}
+                                    "billing_class": billing_class,
+                                    "price_component": price_component, "setting": setting})
+    # Each plan's median relative to the median of all plans' medians, like for like
+    groups: dict[tuple, list[float]] = {}
+    key = lambda r: (r.get("billing_class"), r.get("price_component"), r.get("setting"))  # noqa: E731
     for r in rows:
         if r.get("median") is not None:
-            by_class.setdefault(r["billing_class"], []).append(float(r["median"]))
+            groups.setdefault(key(r), []).append(float(r["median"]))
     for r in rows:
-        meds = by_class.get(r["billing_class"])
+        meds = groups.get(key(r))
         if meds and r.get("median") is not None:
             mid = median(meds)
             r["median_vs_all_plans"] = round(float(r["median"]) / mid, 3) if mid else None
     scope = {"service": SERVICES[code], "billing_code": code, "geography": geography,
-             "billing_class": billing_class or "all", "price_definition": PRICE_DEFINITION}
+             "billing_class": billing_class or "all", "price_component": price_component or "all",
+             "setting": setting or "all", "price_definition": PRICE_DEFINITION,
+             "compare_note": "Compare plans only within the same billing_class, "
+                             "price_component and setting."}
     return _result(rows, scope, note)
 
 
 def lookup_provider_rates(db: Database, code: Any, zip_prefix: Any,
                           billing_class: Any = "professional", plan_name: Any = None,
-                          limit: Any = 20) -> dict[str, Any]:
+                          limit: Any = 20, price_component: Any = "global",
+                          setting: Any = None) -> dict[str, Any]:
     code = validate_code(code)
     zip_prefix = validate_zip_prefix(zip_prefix)
     billing_class = validate_billing_class(billing_class, allow_none=False)
+    price_component = validate_component(price_component)
+    setting = validate_setting(setting)
     plan_name = validate_plan(plan_name)
     limit = validate_limit(limit)
     note = None
@@ -237,32 +297,42 @@ def lookup_provider_rates(db: Database, code: Any, zip_prefix: Any,
                 "provider-level results to show.")
     rows = db.query(SQL_LOOKUP, {"code": code, "billing_class": billing_class,
                                  "zip_like": zip_prefix + "%", "plan_name": plan_name,
+                                 "price_component": price_component, "setting": setting,
                                  "limit": limit})
     if not rows and note is None:
-        note = f"No Chicago providers with a published {billing_class} price in ZIP {zip_prefix}*."
+        note = (f"No Chicago providers with a published {billing_class} "
+                f"{price_component or ''} price in ZIP {zip_prefix}*.").replace("  ", " ")
     scope = {"service": SERVICES[code], "billing_code": code, "zip_prefix": zip_prefix,
-             "billing_class": billing_class, "plan_name": plan_name or "all plans",
+             "billing_class": billing_class, "price_component": price_component or "all",
+             "setting": setting or "all", "plan_name": plan_name or "all plans",
              "geography": "chicago", "price_definition": PRICE_DEFINITION,
              "rank_note": "rank_in_zip and chicago_percentile are within the same plan, "
-                          "service and billing class; 1 = lowest price."}
+                          "service, billing class, price component and setting; 1 = lowest price."}
     return _result(rows, scope, note)
 
 
 def compare_payers(db: Database, code: Any, chicago_only: bool = True,
-                   billing_class: Any = None) -> dict[str, Any]:
+                   billing_class: Any = None, price_component: Any = None,
+                   setting: Any = None) -> dict[str, Any]:
     code = validate_code(code)
     billing_class = validate_billing_class(billing_class)
-    geography, note = resolve_geography(db, bool(chicago_only))
+    price_component = validate_component(price_component)
+    setting = validate_setting(setting)
+    geography, geo_note = resolve_geography(db, bool(chicago_only))
     rows = db.query(SQL_COMPARE, {"code": code, "geography": geography,
-                                  "billing_class": billing_class})
-    if not rows and note is None:
-        note = "No plan pairs from two different payers share providers for this service yet."
+                                  "billing_class": billing_class,
+                                  "price_component": price_component, "setting": setting})
+    empty_note = None if rows else ("No plan pairs from two different payers price the same "
+                                    "providers with the same price component and setting.")
     scope = {"service": SERVICES[code], "billing_code": code, "geography": geography,
-             "billing_class": billing_class or "all", "price_definition": PRICE_DEFINITION,
-             "method": "Matched providers: only NPIs priced by both plans. a_over_b is the "
-                       "plan A median / plan B median over those NPIs; share_a_cheaper is the "
-                       "share of shared NPIs where plan A's price is lower."}
-    return _result(rows, scope, note)
+             "billing_class": billing_class or "all", "price_component": price_component or "all",
+             "setting": setting or "all", "price_definition": PRICE_DEFINITION,
+             "method": "Matched providers: only NPIs priced by both plans for the same price "
+                       "component and setting. a_over_b is the plan A median / plan B median over "
+                       "those NPIs; median_of_ratios is the median of each NPI's A/B ratio "
+                       "(prefer it); share_a_cheaper is the share of shared NPIs where plan A's "
+                       "price is lower."}
+    return _result(rows, scope, _join_notes(geo_note, empty_note))
 
 
 def data_coverage(db: Database) -> dict[str, Any]:
@@ -278,12 +348,17 @@ def data_coverage(db: Database) -> dict[str, Any]:
         "share_comparable": round(comparable / fact, 4) if fact else None,
         "share_global_comparable": round(global_comp / fact, 4) if fact else None,
         "share_conflict": round(conflicts / fact, 4) if fact else None,
+        "unresolved_component_rows": sum(r.get("unresolved_component_rows") or 0 for r in rows),
         "releases_with_date_mismatch": sum(1 for r in rows if r.get("date_mismatch")),
+        "split_services": info.get("split_services"),
         "chicago_available": bool(info.get("chicago_available")),
         "chicago_npis": info.get("chicago_npis"),
         "built_at": info.get("built_at"),
     }
-    scope = {"what": "One row per loaded plan x release (MART fact rows, all releases)."}
+    scope = {"what": "One row per loaded plan x release (MART fact rows, all releases). "
+                     "unresolved_component_rows are imaging prices whose component cannot be "
+                     "told from the file (no modifier, place of service other than office or "
+                     "facility); they are left out of every benchmark."}
     out = _result(rows, scope)
     out["totals"] = totals
     return out
