@@ -1,0 +1,17 @@
+# Local serving stack. Credentials come from .env at run time, never from the image.
+services:
+  app:
+    build: .
+    image: chicago-health-prices
+    env_file: .env
+    ports:
+      - "8501:8501"
+    volumes:
+      # Optional: gcloud application-default credentials, only needed to save
+      # comparisons to Cloud SQL through the Cloud SQL Python Connector.
+      - ${HOME}/.config/gcloud:/home/appuser/.config/gcloud:ro
+
+  tests:
+    build: .
+    image: chicago-health-prices
+    command: ["python", "-m", "pytest", "-q", "-p", "no:cacheprovider"]

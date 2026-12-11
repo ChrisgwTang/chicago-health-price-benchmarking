@@ -66,3 +66,105 @@ One row per NPI that appears in our parsed provider groups. A reviewed mapping e
 | is_chicago | BOOLEAN | State IL and ZIP 60601–60699, or ZIP 60707 / 60827 with practice city CHICAGO (those two straddle the city line) |
 | mapping_status | VARCHAR | `nppes` for unreviewed NPPES rows; otherwise the Cloud SQL `provider_mapping.mapping_status` |
 | mapping_version | INTEGER | 1 for NPPES rows; otherwise Cloud SQL `provider_mapping.version` |
+
+## Serving layer (`HEALTH_PRICE.SERVE`, platinum)
+
+Built by `warehouse/build_serve.sql` from MART only (full rebuild with `CREATE OR REPLACE … AS SELECT`, so re-running gives the same tables), checked by `warehouse/verify_serve.sql`, read by `app/app.py` and `mcp_server/server.py` through `serving/` with the read-only role `HP_SERVE_READER` (`warehouse/serve_role.sql`).
+
+**Benchmark price** (SERVICE_BENCHMARK, PROVIDER_LOOKUP, CROSS_PAYER): `is_comparable` AND `modifier_set = ''` (global price, no 26/TC split) AND fee-for-service AND `negotiated_rate > 0`, from the **latest release of each plan**. One price per provider group × plan × service × billing class = median over its place-of-service rows. An NPI's price = median over the provider groups (TINs) it bills under. Professional and institutional prices are never mixed.
+
+**Chicago:** a provider group is Chicago if any of its NPIs has a current `DIM_PROVIDER` version with `is_chicago = TRUE`; an NPI is Chicago if its own current version is. No Chicago rows exist until NPPES attributes are loaded (`scd2_provider.sql`); `SERVE_BUILD.chicago_available` tells the app and MCP server to fall back to national and say so.
+
+### SERVICE_BENCHMARK — one row per geography × plan × service × billing class
+
+| Column | Type | Meaning |
+|---|---|---|
+| geography | VARCHAR | `national` (all provider groups) or `chicago` (groups with a Chicago NPI) |
+| payer_code / payer_name | VARCHAR | From DIM_PAYER |
+| plan_sk / plan_name / network_name / administrator | INTEGER / VARCHAR | From DIM_PLAN |
+| release_date / last_updated_on / date_mismatch | DATE / DATE / BOOLEAN | Latest release of the plan (DIM_RELEASE; release = filename date) |
+| billing_code / service_label | VARCHAR | From DIM_SERVICE |
+| billing_class | VARCHAR | professional / institutional |
+| provider_groups | NUMBER | Benchmark units (provider groups) behind the percentiles |
+| fact_rows | NUMBER | Fact rows collapsed into those units (POS rows) |
+| rate_min, p10, p25, median, p75, p90, rate_max, mean | NUMBER(…,2) | Distribution of the benchmark price over provider groups, dollars |
+| p90_over_p10 | NUMBER | Spread: p90 ÷ p10 |
+| built_at | TIMESTAMP_NTZ | Build time |
+
+### PROVIDER_LOOKUP — one row per Chicago NPI × plan × service × billing class
+
+| Column | Type | Meaning |
+|---|---|---|
+| payer_code / payer_name / plan_sk / plan_name / network_name / release_date | | As above |
+| billing_code / service_label / billing_class | VARCHAR | As above |
+| npi, provider_name, entity_type, primary_taxonomy, practice_city, practice_zip | VARCHAR | Current DIM_PROVIDER version (NPPES or reviewed Cloud SQL mapping) |
+| provider_groups | NUMBER | Provider groups (TINs) the NPI's price is taken over |
+| rate / rate_min / rate_max | NUMBER(…,2) | NPI benchmark price (median over its groups), and the lowest / highest underlying fact rate |
+| chicago_npi_median | NUMBER(…,2) | Median NPI price in Chicago for the same plan × service × class |
+| pct_vs_chicago_median | NUMBER | rate ÷ chicago_npi_median − 1 (−0.20 = 20 % below) |
+| chicago_percentile | NUMBER | PERCENT_RANK of rate among Chicago NPIs (0 = lowest) for the same plan × service × class |
+| rank_in_zip / providers_in_zip | NUMBER | RANK by rate within the same plan × service × class × ZIP (1 = lowest) and the partition size |
+| built_at | TIMESTAMP_NTZ | Build time |
+
+### CROSS_PAYER — one row per geography × service × billing class × (plan A, plan B) from two payers
+
+Matched-provider comparison: only NPIs that both plans price. Plan A is the payer whose `payer_code` sorts first (`bcbsil` before `uhc`), so `a_over_b` reads BCBSIL ÷ UMR.
+
+| Column | Type | Meaning |
+|---|---|---|
+| geography | VARCHAR | `national` or `chicago` (the NPI is Chicago) |
+| billing_code / service_label / billing_class | VARCHAR | As above |
+| payer_a_code, payer_a_name, plan_a_name, network_a | VARCHAR | Plan A |
+| payer_b_code, payer_b_name, plan_b_name, network_b | VARCHAR | Plan B |
+| shared_npis | NUMBER | NPIs priced by both plans |
+| npis_a / npis_b | NUMBER | NPIs priced by each plan (same geography, service, class) |
+| share_of_a_shared | NUMBER | shared_npis ÷ npis_a |
+| median_a / median_b | NUMBER(…,2) | Median NPI price over the shared NPIs |
+| a_over_b | NUMBER | median_a ÷ median_b |
+| median_of_ratios | NUMBER | Median over shared NPIs of (price A ÷ price B) |
+| share_a_cheaper / share_b_cheaper / share_same_price | NUMBER | Shares of shared NPIs; sum to 1 |
+| built_at | TIMESTAMP_NTZ | Build time |
+
+### COVERAGE — one row per plan × release (all releases)
+
+| Column | Type | Meaning |
+|---|---|---|
+| payer_code, payer_name, plan_sk, plan_name, network_name, administrator | | As above |
+| release_date / last_updated_on / date_mismatch | DATE / DATE / BOOLEAN | DIM_RELEASE |
+| is_latest_release | BOOLEAN | TRUE for the release the benchmarks use |
+| source_files / file_names | NUMBER / VARCHAR | DIM_SOURCE_FILE rows for this plan × release (lineage) |
+| fact_rows / source_rows | NUMBER | Fact rows, and source rows collapsed into them |
+| comparable_rows / global_comparable_rows / conflict_rows | NUMBER | Dollar-valued rows; of those with no modifier; rows with conflicting published rates |
+| share_comparable / share_global_comparable / share_conflict | NUMBER | The three counts ÷ fact_rows |
+| provider_groups / npis | NUMBER | Distinct provider groups and NPIs priced |
+| npis_with_attrs / chicago_npis | NUMBER | NPIs with NPPES attributes; of those in Chicago |
+| chicago_fact_rows | NUMBER | Fact rows whose provider group has a Chicago NPI |
+| built_at | TIMESTAMP_NTZ | Build time |
+
+### RELEASE_CHANGE — one row per plan × consecutive release pair × service × billing class
+
+Comparable fact rows matched on provider group, POS, negotiated_type and modifier_set between the previous and the current release of the same plan. Empty until a plan has two releases.
+
+| Column | Type | Meaning |
+|---|---|---|
+| payer_code, plan_sk, plan_name, network_name | | As above |
+| prev_release_sk / cur_release_sk, prev_release_date / cur_release_date | INTEGER / DATE | The two releases compared |
+| billing_code / service_label / billing_class | VARCHAR | As above |
+| prev_rows / cur_rows | NUMBER | Comparable fact rows in each release |
+| matched_rows | NUMBER | Grain rows present in both |
+| unchanged_rows / increased_rows / decreased_rows | NUMBER | Matched rows by direction of price change |
+| added_rows / dropped_rows | NUMBER | Only in the current / only in the previous release |
+| share_unchanged | NUMBER | unchanged_rows ÷ matched_rows |
+| median_change_when_changed | NUMBER | Median of (new ÷ old − 1) over rows whose price changed |
+| prev_median / cur_median | NUMBER(…,2) | Median price over each release's rows |
+| built_at | TIMESTAMP_NTZ | Build time |
+
+### SERVE_BUILD — one row describing the build
+
+| Column | Type | Meaning |
+|---|---|---|
+| built_at | TIMESTAMP_NTZ | Build time |
+| fact_rows / payers / plans / plan_releases | NUMBER | MART size at build time |
+| npis_with_attrs / chicago_npis | NUMBER | Current DIM_PROVIDER versions with NPPES attributes / in Chicago |
+| chicago_available | BOOLEAN | Any Chicago NPI loaded; otherwise app and MCP fall back to national with a note |
+| cross_payer_available / release_change_available | BOOLEAN | CROSS_PAYER / RELEASE_CHANGE have rows |

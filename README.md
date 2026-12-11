@@ -2,7 +2,7 @@
   BEFORE SUBMITTING (delete this comment when done)
   [ ] Replace every "TBD" with the final number (tools/tally_silver.py, warehouse/verify.sql, verify_serve.sql)
   [ ] Chicago-filtered findings (after NPPES) in §8
-  [ ] Commit warehouse/verify.sql, build_serve.sql, verify_serve.sql; app/ and mcp/ folders match §9 and §11
+  [ ] Commit warehouse/verify.sql, build_serve.sql, verify_serve.sql; app/ and mcp_server/ folders match §9 and §11
   [ ] Add Streamlit / MCP screenshots to docs/figures/
   [ ] No keys, passwords, tokens, account identifiers or connection strings anywhere in the repo
 -->
@@ -491,26 +491,42 @@ Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 ra
 
 | Page | For | Shows | Reads / writes |
 |---|---|---|---|
-| Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others"; save the comparison | `SERVE.SERVICE_BENCHMARK` → Cloud SQL `saved_comparison` |
-| Employee lookup | Employees | Chicago providers for a service by ZIP, rank vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
-| Data coverage | Both | Funnel from TB to rows, share comparable, conflicts, payer overlap | `SERVE.COVERAGE`, `SERVE.CROSS_PAYER` |
-| Mapping review | Analysts | Correct a provider's location; the update and its audit event commit together | Cloud SQL `provider_mapping`, `mapping_audit_event` |
+| Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others" and rank; same-provider insurer comparison; save the comparison | `SERVE.SERVICE_BENCHMARK`, `SERVE.CROSS_PAYER` → Cloud SQL `saved_comparison` |
+| Employee lookup | Employees | Chicago providers for a service by ZIP, rank in the ZIP and vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
+| Data coverage | Both | Share comparable, conflicts, Chicago providers, date mismatches, what changed between releases | `SERVE.COVERAGE`, `SERVE.RELEASE_CHANGE`, `SERVE.SERVE_BUILD` |
 
-Every page carries the scope caveat: *published negotiated rates from UMR and BCBSIL files only; not a patient's bill and not the whole Chicago market.*
+The mapping-correction demo (update + audit event in one transaction, then a new SCD2 version) runs in `psql` against Cloud SQL (`ops_sql/demo_transactions.sql`), not in the app.
+
+Every page carries the scope caveat: *published negotiated rates from UMR and BCBSIL files only; not a patient's bill and not the whole Chicago market.* Until NPPES locations are loaded, the Chicago filter is switched off and pages say they show national rates.
 
 Screenshots: `docs/figures/app_*.png` (TBD).
 
-### Claude over MCP (`mcp/`)
+### Claude over MCP (`mcp_server/`)
 
 | Tool | Answers |
 |---|---|
-| `list_services` | Which services and billing classes are available |
-| `benchmark_service(code, chicago_only)` | Percentiles per network for one service |
-| `lookup_provider_rates(code, zip_prefix)` | Lowest published rates near a ZIP |
-| `compare_payers(code)` | Shared-provider overlap and the BCBSIL ÷ UMR ratio |
-| `data_coverage()` | Comparable and conflicting shares |
+| `list_services()` | Which services and billing classes are available, and whether Chicago data is loaded |
+| `benchmark_service(code, chicago_only=True, billing_class=None)` | Percentiles per network for one service |
+| `lookup_provider_rates(code, zip_prefix, billing_class="professional", plan_name=None, limit=20)` | Lowest published rates at Chicago providers near a ZIP |
+| `compare_payers(code, chicago_only=True, billing_class=None)` | Shared-provider overlap and the BCBSIL ÷ UMR ratio |
+| `data_coverage()` | Comparable and conflicting shares per plan and release |
 
-The server connects as a read-only role limited to the `SERVE` schema, and every tool returns the scope caveat so Claude repeats it.
+The server connects as the read-only role `HP_SERVE_READER` (`warehouse/serve_role.sql`), which can only `SELECT` from `SERVE`. All five tools are marked read-only, run fixed parameterized SQL (`serving/queries.py`), validate every argument, and return the scope caveat with their rows so Claude repeats it. The folder is `mcp_server/`, not `mcp/`, so it cannot shadow the `mcp` SDK package.
+
+Connect it in Claude Desktop (Settings → Developer → Edit Config), using absolute paths:
+
+```json
+{
+  "mcpServers": {
+    "chicago-health-prices": {
+      "command": "/ABSOLUTE/PATH/chicago-health-price-benchmarking/.venv/bin/python",
+      "args": ["/ABSOLUTE/PATH/chicago-health-price-benchmarking/mcp_server/server.py"]
+    }
+  }
+}
+```
+
+The server reads Snowflake settings from the repo's `.env`, so no credentials go in this file.
 
 Example questions: *"For MRI brain in Chicago, is Choice Plus competitive with BCBSIL PPO?"* · *"Which providers in 60611 publish the lowest professional rate for a diagnostic colonoscopy?"*
 
@@ -581,13 +597,14 @@ Single-machine alternative for steps 3: `python -m ingest download --batch data/
    warehouse/verify.sql          25 checks in one result table
    warehouse/scd2_provider.sql   NPPES / reviewed mappings → DIM_PROVIDER versions
    warehouse/employer_query.sql  my plan vs other plans, per service
-   warehouse/build_serve.sql     SERVE layer, then warehouse/verify_serve.sql
+   warehouse/serve_role.sql      once, as ACCOUNTADMIN: SERVE schema for HP_TEAM + read-only role HP_SERVE_READER
+   warehouse/build_serve.sql     SERVE layer (re-run after every load), then warehouse/verify_serve.sql
 ```
 
 ```bash
-# 8. Serve
+# 8. Serve (set SNOWFLAKE_SERVE_ROLE=HP_SERVE_READER in .env)
 streamlit run app/app.py
-# MCP: add mcp/server.py to Claude Desktop (Settings → Developer → Edit Config)
+# MCP: add mcp_server/server.py to Claude Desktop (config in §9)
 ```
 
 Runbooks: [docs/ingest_runbook.md](docs/ingest_runbook.md), [docs/ops_sql_runbook.md](docs/ops_sql_runbook.md). Data dictionaries for every table: [docs/data_dictionary/](docs/data_dictionary/).
@@ -607,10 +624,12 @@ chicago-health-price-benchmarking/
 │                 manifest_to_tsv.py, tally_silver.py
 ├── ops_sql/      Cloud SQL: schema.sql (operational store), price_oltp_schema.sql +
 │                 load_price_oltp.sql (3NF price model), audited mapping updates
-├── warehouse/    Snowflake: ddl, load_release, verify, scd2_provider, employer_query, build_serve
+├── warehouse/    Snowflake: ddl, load_release, verify, scd2_provider, employer_query,
+│                 build_serve + verify_serve (SERVE layer), serve_role (read-only role)
 ├── eda/          EDA notebook, figures, findings.json
+├── serving/      read-only SERVE queries shared by the app and MCP server; saved comparisons
 ├── app/          Streamlit app
-├── mcp/          MCP server for Claude
+├── mcp_server/   MCP server for Claude
 ├── tests/        pytest with saved fixtures
 └── docs/         runbooks, data dictionaries, figures
 ```
