@@ -24,7 +24,7 @@ mkdir -p "$WORK"
 # 1. Distinct NPIs across every parsed file (column 4 of provider_groups.csv)
 echo "[1/4] collecting NPIs from $BUCKET/silver/uhc/*/provider_groups.csv"
 gcloud storage cat "$BUCKET/silver/uhc/*/provider_groups.csv" \
-  | awk -F, '{gsub(/"/, "", $4)} $4 ~ /^[0-9]{10}$/ {print $4}' \
+  | awk -F, '{gsub(/[\r"]/, "", $4)} $4 ~ /^[0-9]{10}$/ {print $4}' \
   | sort -u > "$WORK/npis.txt"
 echo "      distinct NPIs: $(wc -l < "$WORK/npis.txt")"
 
