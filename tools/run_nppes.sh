@@ -40,7 +40,11 @@ TAG=$(basename "$ZIP" .zip)
 
 # 3. Stream the main npidata file through the team's filter (Chicago rule lives there)
 echo "[3/4] filtering NPPES to our NPIs"
-unzip -p "$ZIP" 'npidata_pfile_*[0-9].csv' \
+# V.2 zips may name the file npidata_pfile_<dates>.csv or ..._V2.csv; skip the header-only file
+MAIN=$(unzip -Z1 "$ZIP" | grep -Ei '^npidata_pfile_.*\.csv$' | grep -vi 'fileheader' | head -n1)
+[[ -n "$MAIN" ]] || { echo "no npidata_pfile CSV in $ZIP:"; unzip -Z1 "$ZIP"; exit 1; }
+echo "      main file: $MAIN"
+unzip -p "$ZIP" "$MAIN" \
   | python3 "$HERE/nppes_attrs.py" --npis "$WORK/npis.txt" --out "$WORK/stg_provider_attrs.csv" \
   2>&1 | tee "$WORK/nppes_attrs.log"
 
