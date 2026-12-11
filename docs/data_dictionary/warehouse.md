@@ -50,3 +50,19 @@ Plan benefit data (deductibles, copays) is out of scope.
 | STG_RATES | parser `rates.csv` | Same column order as the CSV. Truncate before each file |
 | STG_PROVIDER_GROUPS | parser `provider_groups.csv` | provider_group_id, tin_type, tin, npi |
 | STG_PROVIDER_ATTRS | NPPES + Cloud SQL provider_mapping export | Input to `scd2_provider.sql` |
+
+### STG_PROVIDER_ATTRS (written by `tools/nppes_attrs.py`)
+
+One row per NPI that appears in our parsed provider groups. A reviewed mapping exported from Cloud SQL (`mapping_status` confirmed / corrected / excluded) overrides the NPPES row for that NPI.
+
+| Column | Type | Meaning |
+|---|---|---|
+| npi | VARCHAR(10) | National Provider Identifier |
+| provider_name | VARCHAR | Organization legal name (entity type 2) or "Last, First" (entity type 1) |
+| entity_type | VARCHAR | `individual` or `organization` |
+| primary_taxonomy | VARCHAR | Taxonomy code flagged as primary in NPPES (first listed if none flagged) |
+| practice_city / practice_state | VARCHAR | Business practice location, upper case |
+| practice_zip | VARCHAR(5) | First five digits of the practice location postal code |
+| is_chicago | BOOLEAN | State IL and ZIP 60601–60699, or ZIP 60707 / 60827 with practice city CHICAGO (those two straddle the city line) |
+| mapping_status | VARCHAR | `nppes` for unreviewed NPPES rows; otherwise the Cloud SQL `provider_mapping.mapping_status` |
+| mapping_version | INTEGER | 1 for NPPES rows; otherwise Cloud SQL `provider_mapping.version` |
