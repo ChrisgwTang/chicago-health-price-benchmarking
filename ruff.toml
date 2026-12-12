@@ -1,0 +1,10 @@
+# Lint settings for the CI "lint" job:  ruff check .
+target-version = "py311"
+line-length = 110
+extend-exclude = ["data", ".venv", "eda/*.ipynb"]
+
+[lint]
+# pycodestyle errors / warnings + pyflakes (unused imports, undefined names, ...)
+select = ["E", "F", "W"]
+# E501: long SQL / doc lines are deliberate; E702: compact one-line test helpers
+ignore = ["E501", "E702"]

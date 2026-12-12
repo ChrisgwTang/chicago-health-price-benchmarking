@@ -9,6 +9,8 @@ Pages
 - Employee lookup: Chicago providers near a ZIP, ranked by published price.
 - Data coverage: how much of the loaded data supports a valid comparison, and what
   changed between releases.
+- Ask Claude: plain-English questions answered by Claude through the same read-only tools
+  as the MCP server (serving/assistant.py); needs ANTHROPIC_API_KEY.
 
 Reads only HEALTH_PRICE.SERVE with the read-only role (warehouse/serve_role.sql).
 """
@@ -203,7 +205,8 @@ def employer_page() -> None:
             f"**{top['network_b'] or top['plan_b_name']}** ({top['payer_b_name']}) pays "
             f"(median of per-provider ratios) and is cheaper at "
             f"**{top['share_a_cheaper'] * 100:.0f}%** of them. Medians over those providers: "
-            f"${top['median_a']:,.2f} vs ${top['median_b']:,.2f} ({top['a_over_b']:.2f}×). "
+            # "\\$": two bare "$" in st.markdown would render the text between them as LaTeX
+            f"\\${top['median_a']:,.2f} vs \\${top['median_b']:,.2f} ({top['a_over_b']:.2f}×). "
             f"Like for like: {component_label(component).lower()}, {setting_label(setting).lower()}.")
         if bool(top.get("small_sample")):
             st.warning(queries.SMALL_SAMPLE_NOTE, icon=":material/warning:")
@@ -337,11 +340,88 @@ def coverage_page() -> None:
     st.caption(f"SERVE layer built at {t.get('built_at') or '–'}.")
 
 
+# --------------------------------------------------------------------------- ask Claude
+EXAMPLES = [
+    "Compare BCBSIL and UMR for brain MRI (70553) at Chicago providers, like for like.",
+    "Which providers in ZIP 60611 publish the lowest office-visit (99213) price?",
+    "Is Choice Plus 8 competitive with the other networks for a diagnostic colonoscopy?",
+]
+
+
+@st.cache_resource(show_spinner=False)
+def get_claude():
+    from serving.assistant import make_client
+    return make_client()
+
+
+def md_safe(text: str) -> str:
+    """Two bare "$" in st.markdown render as LaTeX; escape them."""
+    return text.replace("$", "\\$")
+
+
+def ask_page() -> None:
+    from serving import assistant
+
+    header("Ask Claude", "Ask in plain English. Claude answers only from the SERVE tables, through "
+                         "the same five read-only questions as the MCP server.")
+    client = get_claude()
+    if client is None:
+        st.warning("Set ANTHROPIC_API_KEY in .env (and restart the app) to enable this page. "
+                   "Claude Desktop, Claude Code and Cursor can use the same tools over MCP (README §9).",
+                   icon=":material/key:")
+        return
+
+    st.session_state.setdefault("chat", [])          # what is shown: role, text, tool calls
+    st.session_state.setdefault("api_history", [])   # what is sent back to Claude
+    c1, c2 = st.columns([4, 1])
+    c2.button("Clear conversation", on_click=lambda: (st.session_state["chat"].clear(),
+                                                     st.session_state["api_history"].clear()))
+    picked = None
+    if not st.session_state["chat"]:
+        c1.caption("Try one of these:")
+        for q in EXAMPLES:
+            if st.button(q, key=f"ex_{q}"):
+                picked = q
+
+    for turn in st.session_state["chat"]:
+        with st.chat_message(turn["role"]):
+            st.markdown(md_safe(turn["text"]))
+            if turn.get("calls"):
+                with st.expander(f"Tool calls ({len(turn['calls'])})"):
+                    st.json(turn["calls"])
+
+    question = st.chat_input("Ask about prices for the five services in Chicago") or picked
+    if not question:
+        return
+    st.session_state["chat"].append({"role": "user", "text": question})
+    with st.chat_message("user"):
+        st.markdown(md_safe(question))
+    with st.chat_message("assistant"):
+        with st.status("Querying the SERVE layer…", expanded=False) as status:
+            try:
+                answer = assistant.ask(client, get_db(), st.session_state["api_history"], question,
+                                       on_tool=lambda name, args: status.write(f"`{name}` {args}"))
+                status.update(label=f"Done ({len(answer.tool_calls)} tool calls)", state="complete")
+            except Exception as exc:  # API key, network, Snowflake
+                status.update(label="Failed", state="error")
+                st.error(f"Could not answer ({type(exc).__name__}). Check ANTHROPIC_API_KEY, the "
+                         "network, and the Snowflake settings in .env.")
+                st.session_state["api_history"].clear()
+                return
+        st.markdown(md_safe(answer.text))
+        if answer.tool_calls:
+            with st.expander(f"Tool calls ({len(answer.tool_calls)})"):
+                st.json(answer.tool_calls)
+    st.session_state["chat"].append({"role": "assistant", "text": answer.text,
+                                     "calls": answer.tool_calls})
+
+
 # --------------------------------------------------------------------------- navigation
 pg = st.navigation([
     st.Page(employer_page, title="Employer benchmark", icon=":material/business:", default=True),
     st.Page(employee_page, title="Employee lookup", icon=":material/person_search:"),
     st.Page(coverage_page, title="Data coverage", icon=":material/fact_check:"),
+    st.Page(ask_page, title="Ask Claude", icon=":material/chat:"),
 ])
 st.sidebar.caption("Chicago Health Price Benchmarking · Team SELECT * FROM Winners · ADSP 31011")
 pg.run()

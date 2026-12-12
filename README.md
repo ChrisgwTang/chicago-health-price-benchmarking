@@ -7,25 +7,112 @@
   [ ] No keys, passwords, tokens, account identifiers or connection strings anywhere in the repo
 -->
 
+<div align="center">
+
 # Chicago Health Price Benchmarking
+
+### From 10.7 TB of public price files to like-for-like insurer comparisons for Chicago
+
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![Google Cloud Storage](https://img.shields.io/badge/Cloud_Storage-4285F4?style=for-the-badge&logo=googlecloud&logoColor=white)
+![Cloud SQL](https://img.shields.io/badge/Cloud_SQL-PostgreSQL_16-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![Snowflake](https://img.shields.io/badge/Snowflake-29B5E8?style=for-the-badge&logo=snowflake&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
+![Claude + MCP](https://img.shields.io/badge/Claude_+_MCP-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
+[![CI/CD](https://github.com/ChrisgwTang/chicago-health-price-benchmarking/actions/workflows/ci.yml/badge.svg)](https://github.com/ChrisgwTang/chicago-health-price-benchmarking/actions/workflows/ci.yml)
 
 **Can a self-funded employer or employee tell whether published negotiated rates for routine outpatient care in Chicago are competitive across insurers, networks and facilities?**
 
 An end-to-end, cloud-native pipeline that turns terabytes of public *Transparency in Coverage* (TiC) price files into a reconciled Snowflake star schema, served through a Streamlit app and explored with Claude over an MCP server.
 
-**Team SELECT \* FROM Winners** · Chaobo Bian · Terry Hu · Christopher Tang · Kevin Zhu
+**Team SELECT \* FROM Winners** · Chaobo Bian · Terry Hu · Christopher Tang · Kevin Zhu<br/>
 ADSP 31011 Cloud-Native Data Engineering · Prof. Steve Barry · The University of Chicago · Autumn 2026
+
+[Key findings](#key-findings) · [Architecture](#3-architecture) · [The hard parts](#6-the-hard-parts-and-how-we-handled-them) · [App and MCP](#9-serving-streamlit-and-claude-over-mcp) · [How to run](#10-how-to-run)
+
+</div>
+
+---
+
+## At a glance
+
+<table>
+<tr>
+<td width="25%" align="center"><h3>10.7 TB</h3>decoded JSON streamed and parsed<br/>from <b>48</b> files (0.54 TB compressed)</td>
+<td width="25%" align="center"><h3>28.6 M</h3>rate rows kept from the 48 files;<br/><b>79.8 M</b> fact rows in Snowflake (3 plans,<br/>one row per price × place of service)</td>
+<td width="25%" align="center"><h3>36,474</h3>Chicago NPIs from NPPES<br/>(99.998 % of NPIs matched)</td>
+<td width="25%" align="center"><h3>25 / 25 · 24 / 24</h3>warehouse and serving checks pass;<br/>Silver → OLTP exact to the cent</td>
+</tr>
+</table>
 
 | | |
 |---|---|
-| **Sources** | UnitedHealthcare / UMR TiC files · Blue Cross and Blue Shield of Illinois TiC files · NPPES provider registry |
+| **Sources** | UnitedHealthcare / UMR TiC files · Blue Cross and Blue Shield of Illinois TiC files · CMS NPPES provider registry |
 | **Volume processed** | **10.7 TB** of decoded JSON streamed and parsed from **48** files (37 UMR + 11 BCBSIL; one UMR file ≈ 15 GB compressed → ≈ 295 GB of JSON) |
 | **Class tools** | Cloud Storage · Cloud SQL · Snowflake · Streamlit · Claude + MCP |
 | **Warehouse** | Star schema at one-price-per-row grain, SCD2 provider dimension, idempotent MERGE loads, 25 reconciliation checks |
 
 ---
 
+## Key findings
+
+<table>
+<tr>
+<td width="33%" align="center" valign="top">
+<h3>BCBSIL pays more, like for like</h3>
+At the same Chicago providers:<br/>
+<b>MRI brain 1.32×</b> (whole service)<br/>
+<b>1.35×</b> (radiologist's read)<br/>
+<b>Office visit 1.14–1.28×</b><br/><br/>
+BCBSIL PPO is cheaper at only<br/><b>9–38 %</b> of shared providers (§8.5)
+</td>
+<td width="33%" align="center" valign="top">
+<h3>0.38× → 1.32×: the coding trap</h3>
+UMR marks the part of an MRI<br/>with modifiers (<code>26</code> / <code>TC</code>);<br/>
+BCBSIL with the place of service.<br/><br/>
+Comparing "no modifier" prices<br/>reversed the answer. Aligning the<br/>
+components fixed it (§6, <a href="docs/anomalies_log.md">anomaly log</a>)
+</td>
+<td width="33%" align="center" valign="top">
+<h3>Volume is not information</h3>
+<b>187 GB</b> of JSON → <b>73 MB</b> of rates<br/>
+(18,008 codes scanned, 5 kept)<br/><br/>
+Employer files repeat their network's<br/>price table: prices are set by the<br/>
+<b>network</b>, not the employer (§8.3)
+</td>
+</tr>
+</table>
+
+<div align="center">
+
+<img src="eda/figures/07_mri_naive_vs_aligned.png" width="80%" alt="BCBSIL / UMR for MRI brain before and after aligning price components"/>
+
+</div>
+
+---
+
+## Tech stack
+
+<div align="center">
+
+| Layer | Technologies |
+|---|---|
+| **Ingest and parse** | ![Python](https://img.shields.io/badge/-Python_3.11-3776AB?logo=python&logoColor=white) ![ijson](https://img.shields.io/badge/-ijson_(yajl2__c)-555555) ![Compute Engine](https://img.shields.io/badge/-Compute_Engine_VMs-4285F4?logo=googlecloud&logoColor=white) |
+| **Raw storage (bronze / silver)** | ![Cloud Storage](https://img.shields.io/badge/-Cloud_Storage-4285F4?logo=googlecloud&logoColor=white) |
+| **Operational store (OLTP, 3NF)** | ![Cloud SQL](https://img.shields.io/badge/-Cloud_SQL_·_PostgreSQL_16-4169E1?logo=postgresql&logoColor=white) |
+| **Warehouse (OLAP, star schema)** | ![Snowflake](https://img.shields.io/badge/-Snowflake-29B5E8?logo=snowflake&logoColor=white) ![SQL](https://img.shields.io/badge/-SQL-4479A1) |
+| **Serving** | ![Streamlit](https://img.shields.io/badge/-Streamlit-FF4B4B?logo=streamlit&logoColor=white) ![Altair](https://img.shields.io/badge/-Altair-1F77B4) ![Pandas](https://img.shields.io/badge/-Pandas-150458?logo=pandas&logoColor=white) |
+| **AI** | ![Claude MCP](https://img.shields.io/badge/-Claude_over_MCP-8B5CF6?logo=anthropic&logoColor=white) ![Ask Claude](https://img.shields.io/badge/-Claude_tool_use_in_the_app-8B5CF6?logo=anthropic&logoColor=white) |
+| **DevOps** | ![Docker](https://img.shields.io/badge/-Docker-2496ED?logo=docker&logoColor=white) ![GitHub Actions](https://img.shields.io/badge/-GitHub_Actions-2088FF?logo=githubactions&logoColor=white) ![pytest](https://img.shields.io/badge/-pytest-0A9EDC?logo=pytest&logoColor=white) |
+
+</div>
+
+---
+
 ## Contents
+
+[At a glance](#at-a-glance) · [Key findings](#key-findings) · [Tech stack](#tech-stack)
 
 1. [Business problem](#1-business-problem)
 2. [Data sources](#2-data-sources)
@@ -63,7 +150,7 @@ Self-funded employers pay their employees' medical claims directly, yet they usu
 | 80053 | Comprehensive metabolic panel | Low-cost lab |
 | 99213 | Office visit, established patient | The most common outpatient service |
 
-**What a good answer changes.** An employer can bring service-level evidence to a renewal conversation ("our network's imaging is 18 % above BCBSIL PPO at the same providers"); an employee can see which nearby providers publish the lowest rate before booking.
+**What a good answer changes.** An employer can bring service-level evidence to a renewal conversation ("at the same Chicago providers, BCBSIL PPO pays about 1.3× what UMR Choice Plus pays for an MRI"); an employee can see which nearby providers publish the lowest rate before booking.
 
 **Out of scope.** We benchmark *published negotiated rates*. We do not compute a patient's bill, choose the best plan for an individual, or estimate an employer's savings; those also depend on benefit design and utilization.
 
@@ -75,7 +162,7 @@ Self-funded employers pay their employees' medical claims directly, yet they usu
 |---|---|---|---|---|
 | **UnitedHealthcare / UMR** TiC portal | Monthly in-network rate files for employer plans administered by UMR (a UnitedHealthcare TPA for self-funded employers) | Dec-2026 inventory: 158,928 files, 8,313 in-network (≈ 108 TB reported). The 727 UMR Choice Plus files alone are **10.96 TB compressed**; one file ≈ 15 GB → ≈ 295 GB of JSON | `python -m ingest inventory --payer uhc` reads the public blob inventory; files are downloaded over HTTPS, no login | Posted publicly without authentication; CMS requires machine-readable files to be re-usable without restriction. Non-commercial academic use, attributed, raw files not redistributed |
 | **Blue Cross and Blue Shield of Illinois** | In-network rate files referenced from the public employer index (CMS schema 2.0) | 50 Illinois employer TOCs → 773 distinct files, 175 GB, from ≈ 60 Blue plans (BlueCard). **11 files, 3.3 GB, are BCBSIL's own networks**: PPO, Blue Options, TraditionalBlue, Blue Advantage HMO, Blue High Performance Network | `python -m ingest inventory --payer bcbsil --states IL --max-tocs 50 --head-sizes`, then filter on `reporting_entity_name` | Same as above |
-| **NPPES** | NPI registry: provider name, taxonomy, practice address → Chicago filter | ≈ 9 M NPIs; we keep the NPIs that appear in our rates | NBER monthly public copy (the CMS bulk download has been offline since Oct 20, 2026; the 1 request/s Registry API would take 8+ days) | Public federal data |
+| **NPPES** | NPI registry: provider name, taxonomy, practice address → Chicago filter | ≈ 9 M NPIs; we keep the 1,707,284 NPIs that appear in our rates: 1,707,249 matched (99.998 %), **36,474 in Chicago** | CMS NPPES Data Dissemination V.2, 2026-11-09, streamed by `tools/run_nppes.sh` + `tools/nppes_attrs.py`. Chicago = practice state IL and ZIP 606xx, plus 60707 / 60827 only when the city is CHICAGO | Public federal data |
 
 **Big-data rule.** The selected collection is several terabytes compressed and single files decode to ≈ 295 GB, far beyond a laptop's memory or disk. Every file is streamed end to end (all ≈ 18,800 billing-code entries scanned) and only our five codes are kept. The bytes actually processed are recorded per file (`summary.json`) and reconciled in §7.
 
@@ -390,7 +477,7 @@ Every hop is reconciled. One release end to end (Choice-Plus_8, Nov 2026):
 | Staging → Gold | after POS explode → after TIN split → distinct grain → fact | 4,113,090 → 29,381,335 → 29,219,983 → 29,219,983 | ✅ |
 | Gold | `warehouse/verify.sql`: duplicate keys · orphan keys · exactly one current version per NPI · lowest price unchanged silver → gold · no negative price · sha256 lineage | 0 · 0 · ✅ · ✅ · 0 · ✅ | ✅ 25 / 25 checks (`docs/figures/verify_25_checks_2.png`, `docs/evidence/verify_results.csv`) |
 | Re-run | second load inserts 0 rows | 0 | ✅ idempotent |
-| Gold → Platinum | `verify_serve.sql`: row tie-out, percentile ordering, Chicago ⊆ national | TBD | ✅ |
+| Gold → Platinum | `verify_serve.sql`: row tie-out, percentile ordering, Chicago ⊆ national, price-component tagging, cross-payer pairing (no setting `other`, `small_sample` flag) | 24 / 24 checks PASS (build 2026-12-11) | ✅ |
 
 **Volume processed** (`tools/tally_silver.py` over every `summary.json` in the bucket):
 
@@ -421,7 +508,7 @@ All 48 files finished (`status = complete`). UMR: 34 Dec-2026 employer / network
 
 ## 8. Findings
 
-> All figures are **published negotiated rates**, professional claims, fee-for-service, dollar-valued, unless noted. Chicago-filtered versions: TBD (after NPPES).
+> All figures are **published negotiated rates**, professional claims, fee-for-service, dollar-valued, unless noted. §8.1–8.3 describe the national files; §8.4–8.5 are Chicago providers (NPPES practice location, 36,474 NPIs), like for like by price component and setting.
 
 ### 8.1 Volume is not information
 
@@ -462,15 +549,24 @@ The medians of all five services are identical to the cent. **Prices are set at 
 
 ### 8.4 Across networks
 
-| Service | UMR Choice Plus (Dec) | UMR Choice-Plus_8 | Difference |
-|---|---|---|---|
-| MRI brain | $264.04 | $291.35 | +10.3 % |
-| MRI knee | $169.67 | $183.05 | +7.9 % |
-| Colonoscopy | $346.55 | $359.11 | +3.6 % |
-| Metabolic panel | $6.04 | $6.29 | +4.1 % |
-| Office visit | $74.88 | $72.34 | −3.4 % |
+UMR's two loaded networks and BCBSIL PPO, Chicago provider groups, like for like (same price component and setting, §6). Medians over each network's own provider groups (`SERVE.SERVICE_BENCHMARK`, `geography = 'chicago'`, latest loaded release: Choice Plus Dec 2026, Choice Plus 8 Nov 2026, BCBSIL PPO Nov 2026):
 
-Medians over rate rows, all modifiers. More networks (Options PPO, Choice EPO, Core, Select Plus and six Advocate-centred Nexus ACO networks in Illinois): TBD.
+| Service | Component · setting | UMR Choice Plus | UMR Choice Plus 8 | Choice Plus 8 vs Choice Plus | BCBSIL PPO |
+|---|---|---|---|---|---|
+| MRI brain (70553) | global · office | $409.08 | $649.69 | **+58.8 %** | $810.08 |
+| MRI brain (70553) | read (`26` / hospital) · facility | $118.05 | $123.31 | +4.5 % | $174.74 |
+| MRI brain (70553) | scan (`TC`) · office | $278.68 | $463.72 | **+66.4 %** | – |
+| MRI knee (73721) | global · office | $255.66 | $392.69 | **+53.6 %** | $499.67 |
+| MRI knee (73721) | read · facility | $69.85 | $71.39 | +2.2 % | $157.99 |
+| MRI knee (73721) | scan (`TC`) · office | $179.44 | $281.10 | **+56.7 %** | – |
+| Colonoscopy (45378) | global · office | $397.78 | $413.50 | +4.0 % | $672.78 |
+| Colonoscopy (45378) | global · facility | $225.90 | $235.25 | +4.1 % | $337.63 |
+| Office visit (99213) | global · office | $76.52 | $76.52 | 0 % | $103.09 |
+| Office visit (99213) | global · facility | $53.01 | $53.01 | 0 % | $63.84 |
+
+Chicago provider groups: Choice Plus ≈ 4,500–4,800 per service, Choice Plus 8 ≈ 1,900–2,100, BCBSIL PPO ≈ 4,300–12,300. Metabolic panel left out: UMR publishes almost all lab prices under `CSTM-00` (setting `other`), leaving 3–8 Chicago groups in office / facility.
+
+Within UMR, the two networks pay the same for an office visit and about 4 % apart for a colonoscopy and the radiologist's read, but Choice Plus 8's **imaging scan** (technical component) is 57–66 % higher, which carries through to the global MRI price. These are medians over different provider sets (Choice Plus 8 has fewer than half the Chicago groups), so part of the gap is which providers each network contracts, not only what it pays them; §8.5 compares matched providers. An earlier version of this table pooled all modifiers and settings and showed +3–10 %. More networks (Options PPO, Choice EPO, Core, Select Plus, the Advocate-centred Nexus ACO networks): future work (§12).
 
 ### 8.5 Across insurers, at the same providers
 
@@ -525,21 +621,30 @@ Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 ra
 | Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others" and rank; same-provider insurer comparison; save the comparison | `SERVE.SERVICE_BENCHMARK`, `SERVE.CROSS_PAYER` → Cloud SQL `saved_comparison` |
 | Employee lookup | Employees | Chicago providers for a service by ZIP, rank in the ZIP and vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
 | Data coverage | Both | Share comparable, conflicts, Chicago providers, date mismatches, what changed between releases | `SERVE.COVERAGE`, `SERVE.RELEASE_CHANGE`, `SERVE.SERVE_BUILD` |
+| Ask Claude | Both | Plain-English questions answered by Claude (tool use) through the same five read-only questions as the MCP server; shows every tool call and ends with the caveat. Needs `ANTHROPIC_API_KEY` | `serving/assistant.py` → `serving/queries.py` → `SERVE.*` |
 
 The mapping-correction demo (update + audit event in one transaction, then a new SCD2 version) runs in `psql` against Cloud SQL (`ops_sql/demo_transactions.sql`), not in the app.
 
 Every page carries the scope caveat: *published negotiated rates from UMR and BCBSIL files only; not a patient's bill and not the whole Chicago market.* Until NPPES locations are loaded, the Chicago filter is switched off and pages say they show national rates.
 
-Screenshots: `docs/figures/app_*.png` (TBD).
+Screenshots (`docs/figures/`):
+
+| Employer benchmark: MRI brain, global · office, Chicago | Same providers, two insurers: BCBSIL PPO ÷ UMR Choice Plus = 1.32× |
+|---|---|
+| ![Employer benchmark](docs/figures/app_employer.png) | ![Cross-payer comparison](docs/figures/app_employer_crosspayer.png) |
+
+| Employee lookup: lowest MRI prices near ZIP 60611 |
+|---|
+| ![Employee lookup](docs/figures/app_employee.png) |
 
 ### Claude over MCP (`mcp_server/`)
 
 | Tool | Answers |
 |---|---|
 | `list_services()` | Which services and billing classes are available, and whether Chicago data is loaded |
-| `benchmark_service(code, chicago_only=True, billing_class=None)` | Percentiles per network for one service |
-| `lookup_provider_rates(code, zip_prefix, billing_class="professional", plan_name=None, limit=20)` | Lowest published rates at Chicago providers near a ZIP |
-| `compare_payers(code, chicago_only=True, billing_class=None)` | Shared-provider overlap and the BCBSIL ÷ UMR ratio |
+| `benchmark_service(code, chicago_only=True, billing_class=None, price_component=None, setting=None)` | Percentiles per network for one service, one row per price component × setting |
+| `lookup_provider_rates(code, zip_prefix, billing_class="professional", plan_name=None, limit=20, price_component="global", setting=None)` | Lowest published rates at Chicago providers near a ZIP |
+| `compare_payers(code, chicago_only=True, billing_class=None, price_component=None, setting=None)` | Shared-provider overlap and the BCBSIL ÷ UMR ratio, like for like (setting `other` is never compared; `small_sample` < 30 NPIs is flagged) |
 | `data_coverage()` | Comparable and conflicting shares per plan and release |
 
 The server connects as the read-only role `HP_SERVE_READER` (`warehouse/serve_role.sql`), which can only `SELECT` from `SERVE`. All five tools are marked read-only, run fixed parameterized SQL (`serving/queries.py`), validate every argument, and return the scope caveat with their rows so Claude repeats it. The folder is `mcp_server/`, not `mcp/`, so it cannot shadow the `mcp` SDK package.
@@ -558,6 +663,18 @@ Connect it in Claude Desktop (Settings → Developer → Edit Config), using abs
 ```
 
 The server reads Snowflake settings from the repo's `.env`, so no credentials go in this file.
+
+Any MCP client works, not only Claude Desktop. Without a local Python environment, run the server from the Docker image (`docker compose build` first), e.g. in Claude Code:
+
+```bash
+claude mcp add chicago-health-prices -- docker run -i --rm \
+  --env-file /ABSOLUTE/PATH/chicago-health-price-benchmarking/.env \
+  chicago-health-prices python mcp_server/server.py
+```
+
+or in Cursor (`.cursor/mcp.json`): `"command": "docker", "args": ["run", "-i", "--rm", "--env-file", "/ABSOLUTE/PATH/.env", "chicago-health-prices", "python", "mcp_server/server.py"]`.
+
+[`docs/evidence/mcp_compare_payers_answer.md`](docs/evidence/mcp_compare_payers_answer.md) (Claude Code): asked to compare BCBSIL and UMR for brain MRI in Chicago like for like, Claude called `compare_payers` and answered per component — global (office) 1.32×, radiologist's read (facility) 1.35× against Choice Plus, BCBSIL cheaper at only 19–25 % of shared providers — quoted the per-provider median of ratios rather than the ratio of medians, noted that facility fees are not covered, and ended with the scope caveat.
 
 Example questions: *"For MRI brain in Chicago, is Choice Plus competitive with BCBSIL PPO?"* · *"Which providers in 60611 publish the lowest professional rate for a diagnostic colonoscopy?"*
 
@@ -639,6 +756,18 @@ streamlit run app/app.py
 # MCP: add mcp_server/server.py to Claude Desktop (config in §9)
 ```
 
+### CI/CD (GitHub Actions, `.github/workflows/ci.yml`)
+
+```mermaid
+flowchart LR
+  L["Lint<br/>ruff"] --> T["Test<br/>pytest: parser, OLTP, SERVE queries,<br/>MCP tools, Ask Claude, every Streamlit page"]
+  T --> B["Build<br/>Docker image, tests inside it,<br/>push to ghcr.io on every push"]
+  B --> S["Smoke test<br/>app container healthy,<br/>MCP server loads 5 read-only tools"]
+  S --> R["Release<br/>on a v* tag: GitHub Release<br/>+ versioned image"]
+```
+
+Runs on every push and pull request to `develop` and `main`. No project secrets are involved: the image is published with the workflow's own token as `ghcr.io/chrisgwtang/chicago-health-prices` (`:sha-<commit>`, `:develop`, `:main` / `:latest`, `:v*`), and Snowflake / Cloud SQL / Anthropic credentials are supplied at run time from `.env` (`docker run -p 8501:8501 --env-file .env ghcr.io/chrisgwtang/chicago-health-prices:latest`). Cloud deployment (Cloud Run with Secret Manager) is a next step (§12).
+
 Runbooks: [docs/ingest_runbook.md](docs/ingest_runbook.md), [docs/ops_sql_runbook.md](docs/ops_sql_runbook.md). Data dictionaries for every table: [docs/data_dictionary/](docs/data_dictionary/).
 
 **Cost.** Built entirely on free-trial credits: parse VMs are deleted after each run, Cloud SQL is stopped when idle, raw objects expire after 45 days, and the Snowflake warehouse auto-suspends after 60 s.
@@ -682,6 +811,8 @@ chicago-health-price-benchmarking/
 **Next steps**
 
 - **Monthly automation:** Cloud Scheduler → a Docker image of the parser on Cloud Run Jobs → `COPY INTO` → `verify.sql` alerts. UHC moves to quarterly publication in 2027, which the same schedule absorbs.
+- **Cloud deployment:** add Deploy dev → Deploy prod (manual approval) jobs that run the published `ghcr.io` image on Cloud Run, with the read-only Snowflake credential in Secret Manager.
+- **Ask Claude for everyone:** the in-app page already uses the same read-only tools as the MCP server; a hosted deployment would let users without Claude Desktop ask questions.
 - **Parse once per price table:** fingerprint files before parsing; most employer files repeat their network's table, so most of the compute can be skipped.
 - **More payers:** each new payer is a source adapter and a row in `DIM_PAYER`, not a redesign.
 
@@ -689,19 +820,17 @@ chicago-health-price-benchmarking/
 
 ## 13. Team
 
-| Member | Owns | Presents |
-|---|---|---|
-| **Terry Hu** | Ingest and provenance: source inventory, access terms, landing, NPPES | Problem and data sources |
-| **Chaobo Bian** | Transform and warehouse: star schema, SCD2, re-runnable loads, reconciliation | Data model, queries and checks |
-| **Christopher Tang** | Operational store and pipeline: Cloud SQL OLTP, audit transactions, parallel parse fleet | Architecture, OLTP and the audit demo |
-| **Kevin Zhu** | Analysis and serving: EDA, Streamlit, MCP | Findings and demos |
+<div align="center">
 
-| Milestone | Points | Due |
+| Name | GitHub | LinkedIn |
 |---|---|---|
-| Proposal and data sources | 10 | Mon Oct 26, 2026 |
-| Week 8 check-in | 10 | Mon Nov 16, 2026 |
-| Final submission | 200 | Fri Dec 11, 2026, 11:59 PM CT |
+| **Chaobo Bian** | [@ChaoboB](https://github.com/ChaoboB) | – |
+| **Terry Hu** | [@jiacheng-terry-hu](https://github.com/jiacheng-terry-hu) | [LinkedIn](https://www.linkedin.com/in/jiacheng-terry-hu-811ba9320/) |
+| **Christopher Tang** | [@ChrisgwTang](https://github.com/ChrisgwTang) | [LinkedIn](https://www.linkedin.com/in/guowen-tang0309/) |
+| **Kevin Zhu** | [@Kev1nzzy](https://github.com/Kev1nzzy) | [LinkedIn](https://www.linkedin.com/in/kevin-zhu-32856b3a3) |
+
+</div>
 
 ---
 
-*Data: UnitedHealthcare and Blue Cross and Blue Shield of Illinois Transparency in Coverage machine-readable files; NPPES via NBER. Used for non-commercial academic analysis; the publishers disclaim fitness for purposes other than regulatory compliance. Figures are published negotiated rates, not price quotes.*
+*Data: UnitedHealthcare and Blue Cross and Blue Shield of Illinois Transparency in Coverage machine-readable files; CMS NPPES (V.2, 2026-11-09). Used for non-commercial academic analysis; the publishers disclaim fitness for purposes other than regulatory compliance. Figures are published negotiated rates, not price quotes.*

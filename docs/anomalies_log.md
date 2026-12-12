@@ -40,7 +40,7 @@ service" differently — reversed a headline finding. Part 3 lists what is still
 | A8 | Ratio of medians ≠ median of ratios | 99213 office: 1.00 vs 1.28 | Headline = per-NPI `median_of_ratios`; app and README use it | Fixed (patch) |
 | A9 | Stray 26 / TC rows could flip a service | e.g. a few 26 rows on colonoscopy | A payer "splits" a code only if ≥ 10 % of its rows carry 26/TC | Fixed (5fdefe8): 2 split codes (MRI brain, knee) |
 | A10 | Do ER / ASC (POS 23, 24) belong in "facility"? | BCBSIL MRI: same price on 19, 22, 23, 24 ($163.86) | Keep them | Checked |
-| A11 | Network comparison mixes components | README §8.4: "medians over rate rows, all modifiers" | Redo from `SERVICE_BENCHMARK` by component and setting | **Open** |
+| A11 | Network comparison mixes components | README §8.4: "medians over rate rows, all modifiers" | Redone from `SERVICE_BENCHMARK` by component and setting (Chicago): Choice Plus 8 vs Choice Plus is 0 % (visit), ≈ 4 % (colonoscopy, MRI read), +54–66 % (MRI scan / global) | Fixed (README §8.4) |
 | A12 | Dispersion table mixes settings | README §8.2 (UMR, no modifier): office and facility tiers pooled for 99213 / 80053 | Redo per setting | **Open** |
 
 ---
@@ -200,8 +200,8 @@ can compare, and is cheaper at only 9–38 % of shared providers. The original "
 1. **Apply and rebuild.** Kevin applies `serve_review_fixes.patch` on `develop_kevinz`,
    re-runs `build_serve.sql` + `verify_serve.sql` on the live `SERVE`, then
    `DROP SCHEMA HEALTH_PRICE.SERVE_TEST`. Re-run Q12; the README table should not move.
-2. **A11 / A12.** README §8.4 (networks) and §8.2 (dispersion) still pool components or
-   settings; redo them from `SERVE.SERVICE_BENCHMARK` filtered by component and setting.
+2. **A12.** README §8.2 (dispersion) still pools office and facility tiers for 99213 / 80053;
+   redo it per setting from `SERVE.SERVICE_BENCHMARK` (A11, §8.4, is done).
 3. **P11.** Merged (PR #7). If MART is reloaded with it, re-run Q12; pairing is by NPI, so ratios should barely move.
 4. **Release change.** `SERVE.RELEASE_CHANGE` is empty (each plan has one loaded release);
    README §8.6 needs the Dec Choice-Plus_8 load.

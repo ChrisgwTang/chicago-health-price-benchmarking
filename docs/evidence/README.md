@@ -56,3 +56,8 @@ Choice-Plus_8: Nov 2026 rows in MART vs the Dec 2026 file uploaded to `STAGING`,
 | went_up / went_down | integer | Changed rows priced higher / lower in December |
 | median_ratio_if_changed | number | Median December ÷ November price among changed rows |
 | only_old / only_new | integer | Grain rows dropped / added in December |
+
+## mcp_compare_payers_answer.md
+
+One recorded Claude Code answer over the MCP server (question, tool called, verbatim answer),
+with the numbers checked against `SERVE.CROSS_PAYER`. Text, not a dataset.
