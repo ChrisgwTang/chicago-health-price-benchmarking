@@ -166,7 +166,7 @@ flowchart LR
   subgraph SRC["Public sources"]
     UHC["UHC / UMR TiC portal<br/>monthly releases"]
     BCBS["BCBSIL employer index<br/>BlueCard TOCs"]
-    NPPES["NPPES registry<br/>NBER monthly copy"]
+    NPPES["CMS NPPES registry<br/>V.2, Nov 2026"]
   end
 
   subgraph GCP["Google Cloud · us-central1"]
