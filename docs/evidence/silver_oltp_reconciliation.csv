@@ -1,0 +1,5 @@
+source_file_id,payer,silver_folder,silver_rows,oltp_rows,silver_sum_cents,oltp_sum_cents,match
+1,uhc,uhc/cp8,489566,489566,14187346876,14187346876,TRUE
+16,bcbsil,bcbsil/2026_11_16_blue_cross_and_blue_shield_of_illinois_ppo_participating_provider_options_in_network_rates,230591,230591,4535509293,4535509293,TRUE
+47,uhc,uhc/2026_12_01_umr_inc_third_party_administrator_uhc_choice_plus_p4_in_network_rates,776541,776541,21111416018,21111416018,TRUE
+50,uhc,uhc/2026_12_01_umr_third_party_administrator_choice_plus_8_in_network_rates,487165,487165,14092279705,14092279705,TRUE

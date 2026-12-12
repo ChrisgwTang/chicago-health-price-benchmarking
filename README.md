@@ -385,7 +385,7 @@ Every hop is reconciled. One release end to end (Choice-Plus_8, Nov 2026):
 | Bronze | bytes and sha256 = download log = Cloud SQL `source_file` | 9,378,765,784 bytes · `bf6d4111aa1c…` | ✅ |
 | Bronze → Silver | JSON streamed · billing codes scanned · kept | 187.2 GB · 18,008 · 5 | ✅ |
 | Silver | rate rows kept · rates without a provider group | 489,566 · 0 | ✅ |
-| Silver → OLTP | `negotiated_rate` rows and sum of rates = `rates.csv` | TBD | ✅ |
+| Silver → OLTP | `negotiated_rate` rows and sum of rates = `rates.csv`, per file (4 representative files in Cloud SQL) | 1,983,863 rows · $539,265,518.92 · 4 / 4 files exact to the cent (`docs/evidence/silver_oltp_reconciliation.csv`) | ✅ |
 | OLTP → Staging | `STG_RATES` = Cloud SQL rows = `summary.json`, per code | 489,566 | ✅ |
 | Staging → Gold | after POS explode → after TIN split → distinct grain → fact | 4,113,090 → 29,381,335 → 29,219,983 → 29,219,983 | ✅ |
 | Gold | duplicate `rate_nk` · orphan keys · exactly one current version per NPI · lowest price unchanged by cleaning | 0 · 0 · ✅ · ✅ | ✅ 25 / 25 checks |
