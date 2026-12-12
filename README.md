@@ -475,7 +475,7 @@ Every hop is reconciled. One release end to end (Choice-Plus_8, Nov 2026):
 | Silver → OLTP | `negotiated_rate` rows and sum of rates = `rates.csv`, per file (4 representative files in Cloud SQL) | 1,983,863 rows · $539,265,518.92 · 4 / 4 files exact to the cent (`docs/evidence/silver_oltp_reconciliation.csv`) | ✅ |
 | OLTP → Staging | `STG_RATES` = Cloud SQL rows = `summary.json`, per code | 489,566 | ✅ |
 | Staging → Gold | after POS explode → after TIN split → distinct grain → fact | 4,113,090 → 29,381,335 → 29,219,983 → 29,219,983 | ✅ |
-| Gold | duplicate `rate_nk` · orphan keys · exactly one current version per NPI · lowest price unchanged by cleaning | 0 · 0 · ✅ · ✅ | ✅ 25 / 25 checks |
+| Gold | `warehouse/verify.sql`: duplicate keys · orphan keys · exactly one current version per NPI · lowest price unchanged silver → gold · no negative price · sha256 lineage | 0 · 0 · ✅ · ✅ · 0 · ✅ | ✅ 25 / 25 checks (`docs/figures/verify_25_checks_2.png`, `docs/evidence/verify_results.csv`) |
 | Re-run | second load inserts 0 rows | 0 | ✅ idempotent |
 | Gold → Platinum | `verify_serve.sql`: row tie-out, percentile ordering, Chicago ⊆ national, price-component tagging, cross-payer pairing (no setting `other`, `small_sample` flag) | 24 / 24 checks PASS (build 2026-12-11) | ✅ |
 
@@ -491,7 +491,18 @@ All 48 files finished (`status = complete`). UMR: 34 Dec-2026 employer / network
 
 ¹ Compressed sizes come from each file's `source.json` (bytes counted by `tools/hash_tee.py` while landing): 34 Dec UMR files = 501.6 GB, BCBSIL = 3.3 GB. The 3 Nov UMR files were landed before `source.json` existed: Choice-Plus_8 is 9.38 GB (sha256 check above); Children's of MN and HCA Richmond are estimated at ≈ 14.9 GB each from the measured 19.8 : 1 decoded-to-compressed ratio. Gzip expands the JSON ≈ 20×, which is why 0.54 TB of downloads is 10.7 TB of parsing.
 
-**Performance.** One parse worker reads 16–25 MB/s of JSON, so a 15 GB file takes 3.5–5 h; throughput comes from ≈ 30 workers across VMs. The employer query over 29 M fact rows runs in 17 s on an X-Small warehouse (60 s auto-suspend); the SERVE layer pre-aggregates it so the app and Claude answer in under a second. Query profiles: `docs/figures/` (TBD).
+**Loaded into the warehouse.** All 48 files are parsed to silver; one representative file per distinct price table is loaded into Snowflake MART, because employer files on the same network carry the same rates (§8.3):
+
+| Payer | Plan (network) | Release | Fact rows |
+|---|---|---|---|
+| UMR | Choice-Plus_8 (Choice Plus) | 2026-11-01 | 29,219,983 |
+| UMR | UHC-CHOICE-PLUS_P4 (Choice Plus) | 2026-12-01 | 48,516,479 |
+| BCBSIL | PPO-Participating-Provider-Options (BCBSIL PPO) | 2026-11-16 | 2,099,217 |
+| **Total** | | | **79,835,679** |
+
+`warehouse/verify.sql` runs its 25 checks over all of them (structure: `docs/figures/snowflake_tables.png`, `docs/figures/snowflake_fact_schema.png`). The December Choice-Plus_8 file is compared from silver (§8.6) but not loaded, so SERVE keeps one release per plan. BCBSIL PPO publishes 198 comparable prices of exactly $0.00 (2–3 provider groups, all five codes); they are kept in MART as published and left out of every benchmark by SERVE's `negotiated_rate > 0`. Snowflake `file_sk` 101 / 102 (BCBSIL PPO / P4) were assigned while Cloud SQL was stopped; the matching Cloud SQL `source_file_id`s are 16 / 47.
+
+**Performance.** One parse worker reads 16–25 MB/s of JSON, so a 15 GB file takes 3.5–5 h; throughput comes from ≈ 30 workers across VMs. The employer query (`warehouse/employer_query.sql`, Chicago filter on, result cache off, 0 % scanned from cache) runs in 3.4 s on an X-Small warehouse (60 s auto-suspend) over all 79.8 M fact rows, scanning 2.54 GB; most of the time is the fact-table scan (remote-disk I/O), which returns the 2.2 M rows of Chicago provider groups before the joins. The SERVE layer pre-aggregates it so the app and Claude answer in under a second. Query profile: `docs/figures/query_profile_employer_query.png`.
 
 ---
 
@@ -589,7 +600,7 @@ Source: `SERVE.CROSS_PAYER`, `geography = 'chicago'`, test build of 2026-12-11 1
 
 ### 8.6 What changed between releases
 
-Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 rate rows (+0.8 %) and from 1.587 M to 1.602 M NPIs. Price changes for the same plan (Choice-Plus_8, Nov vs Dec): TBD.
+Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 rate rows (+0.8 %) and from 1.587 M to 1.602 M NPIs. Price changes for the same plan (Choice-Plus_8, Nov vs Dec), matched at the fact grain on the same provider groups (`warehouse/compare_releases.sql`; comparable prices): of 28,242,190 prices published in both releases, 74,800 (0.26 %) changed (51,225 up, 23,575 down), with a median change of +2.0 % among those that changed; office visits (99213) moved almost only up (9,481 up vs 149 down, median +4.0 %). Entries coming and going mattered more than repricing: 977,788 prices (3.3 %) were dropped and 622,433 (2.2 %) added in December. A self-test of the November file against itself returns 0 differences (`docs/figures/compare_selftest.png`). The December file is compared from its silver CSVs and not loaded into MART, so SERVE keeps one release per plan. Per service: `docs/evidence/nov_vs_dec_cp8.csv`, `docs/figures/nov_vs_dec_cp8.png`.
 
 ### 8.7 The data itself
 
@@ -731,9 +742,10 @@ Single-machine alternative for steps 3: `python -m ingest download --batch data/
 7. Snowflake
    warehouse/ddl.sql             schemas, tables, reference seeds
    warehouse/load_release.sql    one release: dims → provider groups → fact MERGE → reconciliation
-   warehouse/verify.sql          25 checks in one result table
+   warehouse/verify.sql          25 checks in one result table (the traced file uploaded to STAGING)
    warehouse/scd2_provider.sql   NPPES / reviewed mappings → DIM_PROVIDER versions
    warehouse/employer_query.sql  my plan vs other plans, per service
+   warehouse/compare_releases.sql  a newer release (in STAGING) vs the plan's release in MART, read-only
    warehouse/serve_role.sql      once, as ACCOUNTADMIN: SERVE schema for HP_TEAM + read-only role HP_SERVE_READER
    warehouse/build_serve.sql     SERVE layer (re-run after every load), then warehouse/verify_serve.sql
 ```
@@ -774,7 +786,8 @@ chicago-health-price-benchmarking/
 ├── ops_sql/      Cloud SQL: schema.sql (operational store), price_oltp_schema.sql +
 │                 load_price_oltp.sql (3NF price model), audited mapping updates
 ├── warehouse/    Snowflake: ddl, load_release, verify, scd2_provider, employer_query,
-│                 build_serve + verify_serve (SERVE layer), serve_role (read-only role)
+│                 compare_releases, build_serve + verify_serve (SERVE layer),
+│                 serve_role (read-only role)
 ├── eda/          EDA notebook, figures, findings.json
 ├── serving/      read-only SERVE queries shared by the app and MCP server; saved comparisons
 ├── app/          Streamlit app

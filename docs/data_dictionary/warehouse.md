@@ -39,9 +39,13 @@ Plan benefit data (deductibles, copays) is out of scope.
 | DIM_SERVICE | service_sk; UNIQUE (billing_code_type, billing_code) | billing_code_type, billing_code, service_label |
 | DIM_PLACE_OF_SERVICE | pos_code | pos_name, is_custom (payer custom codes such as UHC `CSTM-00`) |
 | DIM_PROVIDER (SCD2) | provider_sk; UNIQUE (npi, valid_from) | npi, provider_name, entity_type, primary_taxonomy, practice_city/state/zip, is_chicago, mapping_status + mapping_version (from Cloud SQL provider_mapping), valid_from, valid_to (NULL = current), is_current |
-| DIM_PROVIDER_GROUP | provider_group_sk = SHA2(tin_type:tin \| sorted NPIs) | tin_type, tin (VARCHAR, keeps leading zeros), npi_count. The file's provider_group_id is file-local and is never stored |
+| DIM_PROVIDER_GROUP | provider_group_sk = SHA2(tin_type:tin \| sorted NPIs) | tin_type, tin (VARCHAR, keeps leading zeros; digits only, see below), npi_count. The file's provider_group_id is file-local and is never stored |
 | BRIDGE_PROVIDER_GROUP | (provider_group_sk, npi) | Group membership. Joins DIM_PROVIDER on `npi AND is_current`, never on provider_sk, so new provider versions cannot drop rates |
 | DIM_SOURCE_FILE | file_sk = Cloud SQL source_file_id | payer_sk, plan_sk, release_sk, file_name, sha256 |
+
+**TIN normalization.** Before hashing provider groups, TINs are reduced to digits only (`REGEXP_REPLACE(tin, '[^0-9]', '')` in `load_release.sql`). BCBSIL publishes EINs as `27-3338307` while UHC publishes `273338307`; without this rule the same group would get two keys across payers. The bridge join uses the same rule. Choice-Plus_8 TINs were already digits-only, so its group hashes did not change.
+
+**Checks.** `warehouse/verify.sql` (25 checks: source counts, duplicate and orphan keys, SCD2, group size, comparability, price integrity, re-runs, negative prices, dates and sha256 lineage) and `warehouse/compare_releases.sql` (release-over-release changes at the fact grain, read-only).
 
 ## Staging (`HEALTH_PRICE.STAGING`)
 

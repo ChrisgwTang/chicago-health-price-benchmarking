@@ -31,6 +31,32 @@ Silver side: `rates.csv` re-read from the bucket (row count, exact decimal sum).
 | silver_sum_cents / oltp_sum_cents | integer | Sum of `negotiated_rate` × 100, rounded half up |
 | match | boolean | Both rows and sums equal |
 
+## verify_results.csv — one row per warehouse check (`warehouse/verify.sql`, README §7)
+
+Run with Choice-Plus_8 Nov 2026 (`silver/uhc/cp8`) uploaded to `STAGING`. Screenshot: `docs/figures/verify_25_checks_*.png`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| id | text | Check id: A–J = 25 pass/fail checks, INFO1–9 = numbers for the README, TOTAL = checks passed |
+| check_name | text | What is checked |
+| expected / actual | integer | Expected value (blank for INFO) / value found |
+| status | text | `PASS`, `FAIL` or `INFO` |
+
+## nov_vs_dec_cp8.csv — one row per service + ALL (`warehouse/compare_releases.sql`, README §8.6)
+
+Choice-Plus_8: Nov 2026 rows in MART vs the Dec 2026 file uploaded to `STAGING`, matched at the fact grain without the release; comparable prices only. Screenshot: `docs/figures/nov_vs_dec_cp8.png`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| billing_code | text | CPT code, or `ALL` |
+| staged_rows | integer | `STG_RATES` rows (487,165 = the December file) |
+| old_rows / new_rows | integer | Grain rows in November / December |
+| in_both | integer | Grain rows present in both releases |
+| changed / pct_changed | integer / number | Rows whose price changed / as % of `in_both` |
+| went_up / went_down | integer | Changed rows priced higher / lower in December |
+| median_ratio_if_changed | number | Median December ÷ November price among changed rows |
+| only_old / only_new | integer | Grain rows dropped / added in December |
+
 ## mcp_compare_payers_answer.md
 
 One recorded Claude Code answer over the MCP server (question, tool called, verbatim answer),
