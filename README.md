@@ -609,6 +609,7 @@ Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 ra
 
 | Page | For | Shows | Reads / writes |
 |---|---|---|---|
+| Overview | Both | Headline numbers and the eight like-for-like BCBSIL PPO vs Choice Plus comparisons (typical per-provider gap, who is cheaper provider by provider), median price by plan for every service | `SERVE.CROSS_PAYER`, `SERVE.SERVICE_BENCHMARK`, `SERVE.SERVE_BUILD` |
 | Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others" and rank; same-provider insurer comparison; save the comparison | `SERVE.SERVICE_BENCHMARK`, `SERVE.CROSS_PAYER` → Cloud SQL `saved_comparison` |
 | Employee lookup | Employees | Chicago providers for a service by ZIP, rank in the ZIP and vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
 | Data coverage | Both | Share comparable, conflicts, Chicago providers, date mismatches, what changed between releases | `SERVE.COVERAGE`, `SERVE.RELEASE_CHANGE`, `SERVE.SERVE_BUILD` |
@@ -620,13 +621,13 @@ Every page carries the scope caveat: *published negotiated rates from UMR and BC
 
 Screenshots (`docs/figures/`):
 
-| Employer benchmark: MRI brain, global · office, Chicago | Same providers, two insurers: BCBSIL PPO ÷ UMR Choice Plus = 1.32× |
+| Overview: BCBSIL PPO vs Choice Plus, 8 like-for-like comparisons | Employer benchmark: MRI brain, whole service · office, Chicago |
 |---|---|
-| ![Employer benchmark](docs/figures/app_employer.png) | ![Cross-payer comparison](docs/figures/app_employer_crosspayer.png) |
+| ![Overview](docs/figures/app_overview.png) | ![Employer benchmark](docs/figures/app_employer.png) |
 
-| Employee lookup: lowest MRI prices near ZIP 60611 |
-|---|
-| ![Employee lookup](docs/figures/app_employee.png) |
+| Employee lookup: lowest and highest MRI prices near ZIP 60611 | Data coverage: can the numbers be trusted? |
+|---|---|
+| ![Employee lookup](docs/figures/app_employee.png) | ![Data coverage](docs/figures/app_coverage.png) |
 
 ### Claude over MCP (`mcp_server/`)
 
