@@ -390,7 +390,7 @@ Every hop is reconciled. One release end to end (Choice-Plus_8, Nov 2026):
 | Staging → Gold | after POS explode → after TIN split → distinct grain → fact | 4,113,090 → 29,381,335 → 29,219,983 → 29,219,983 | ✅ |
 | Gold | duplicate `rate_nk` · orphan keys · exactly one current version per NPI · lowest price unchanged by cleaning | 0 · 0 · ✅ · ✅ | ✅ 25 / 25 checks |
 | Re-run | second load inserts 0 rows | 0 | ✅ idempotent |
-| Gold → Platinum | `verify_serve.sql`: row tie-out, percentile ordering, Chicago ⊆ national | TBD | ✅ |
+| Gold → Platinum | `verify_serve.sql`: row tie-out, percentile ordering, Chicago ⊆ national, price-component tagging, cross-payer pairing (no setting `other`, `small_sample` flag) | 24 / 24 checks PASS (build 2026-12-11) | ✅ |
 
 **Volume processed** (`tools/tally_silver.py` over every `summary.json` in the bucket):
 
@@ -410,7 +410,7 @@ All 48 files finished (`status = complete`). UMR: 34 Dec-2026 employer / network
 
 ## 8. Findings
 
-> All figures are **published negotiated rates**, professional claims, fee-for-service, dollar-valued, unless noted. Chicago-filtered versions: TBD (after NPPES).
+> All figures are **published negotiated rates**, professional claims, fee-for-service, dollar-valued, unless noted. §8.1–8.3 describe the national files; §8.4–8.5 are Chicago providers (NPPES practice location, 36,474 NPIs), like for like by price component and setting.
 
 ### 8.1 Volume is not information
 
@@ -451,15 +451,24 @@ The medians of all five services are identical to the cent. **Prices are set at 
 
 ### 8.4 Across networks
 
-| Service | UMR Choice Plus (Dec) | UMR Choice-Plus_8 | Difference |
-|---|---|---|---|
-| MRI brain | $264.04 | $291.35 | +10.3 % |
-| MRI knee | $169.67 | $183.05 | +7.9 % |
-| Colonoscopy | $346.55 | $359.11 | +3.6 % |
-| Metabolic panel | $6.04 | $6.29 | +4.1 % |
-| Office visit | $74.88 | $72.34 | −3.4 % |
+UMR's two loaded networks and BCBSIL PPO, Chicago provider groups, like for like (same price component and setting, §6). Medians over each network's own provider groups (`SERVE.SERVICE_BENCHMARK`, `geography = 'chicago'`):
 
-Medians over rate rows, all modifiers. More networks (Options PPO, Choice EPO, Core, Select Plus and six Advocate-centred Nexus ACO networks in Illinois): TBD.
+| Service | Component · setting | UMR Choice Plus | UMR Choice Plus 8 | Choice Plus 8 vs Choice Plus | BCBSIL PPO |
+|---|---|---|---|---|---|
+| MRI brain (70553) | global · office | $409.08 | $649.69 | **+58.8 %** | $810.08 |
+| MRI brain (70553) | read (`26` / hospital) · facility | $118.05 | $123.31 | +4.5 % | $174.74 |
+| MRI brain (70553) | scan (`TC`) · office | $278.68 | $463.72 | **+66.4 %** | – |
+| MRI knee (73721) | global · office | $255.66 | $392.69 | **+53.6 %** | $499.67 |
+| MRI knee (73721) | read · facility | $69.85 | $71.39 | +2.2 % | $157.99 |
+| MRI knee (73721) | scan (`TC`) · office | $179.44 | $281.10 | **+56.7 %** | – |
+| Colonoscopy (45378) | global · office | $397.78 | $413.50 | +4.0 % | $672.78 |
+| Colonoscopy (45378) | global · facility | $225.90 | $235.25 | +4.1 % | $337.63 |
+| Office visit (99213) | global · office | $76.52 | $76.52 | 0 % | $103.09 |
+| Office visit (99213) | global · facility | $53.01 | $53.01 | 0 % | $63.84 |
+
+Chicago provider groups: Choice Plus ≈ 4,500–4,800 per service, Choice Plus 8 ≈ 1,900–2,100, BCBSIL PPO ≈ 4,300–12,300. Metabolic panel left out: UMR publishes almost all lab prices under `CSTM-00` (setting `other`), leaving 3–8 Chicago groups in office / facility.
+
+Within UMR, the two networks pay the same for an office visit and about 4 % apart for a colonoscopy and the radiologist's read, but Choice Plus 8's **imaging scan** (technical component) is 57–66 % higher, which carries through to the global MRI price. These are medians over different provider sets (Choice Plus 8 has fewer than half the Chicago groups), so part of the gap is which providers each network contracts, not only what it pays them; §8.5 compares matched providers. An earlier version of this table pooled all modifiers and settings and showed +3–10 %. More networks (Options PPO, Choice EPO, Core, Select Plus, the Advocate-centred Nexus ACO networks): future work (§12).
 
 ### 8.5 Across insurers, at the same providers
 
