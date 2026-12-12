@@ -229,6 +229,17 @@ def test_release_changes_empty_note():
     assert r["rows"] == [] and "two loaded releases" in r["note"]
 
 
+def test_lookup_sort_highest_uses_descending_sql():
+    db = FakeDB()
+    queries.lookup_provider_rates(db, "99213", "606", sort="highest", limit=5)
+    sql, params = db.calls[-1]
+    assert "ORDER BY rate DESC" in sql and params["limit"] == 5
+    queries.lookup_provider_rates(db, "99213", "606")
+    assert "ORDER BY rate DESC" not in db.calls[-1][0]
+    with pytest.raises(queries.InvalidArgument):
+        queries.lookup_provider_rates(db, "99213", "606", sort="random")
+
+
 # ----------------------------------------------------------------------------- db layer
 def test_to_jsonable():
     assert to_jsonable(Decimal("42")) == 42 and isinstance(to_jsonable(Decimal("42")), int)

@@ -70,20 +70,21 @@ class FakeDB:
         raise AssertionError(f"unexpected SQL: {sql[:80]}")
 
 
-PAGES = ["Employer benchmark", "Employee lookup", "Data coverage", "Ask Claude"]
+PAGES = ["Overview", "Employer benchmark", "Employee lookup", "Data coverage"]
 
 
 @pytest.fixture
 def app(monkeypatch):
     import streamlit as st
 
-    import serving.assistant
     import serving.db
+    import serving.mcp_chat
 
     monkeypatch.setattr(serving.db, "ServeDB", FakeDB)
-    monkeypatch.setattr(serving.assistant, "make_client", lambda: None)   # no API key in CI
+    monkeypatch.setattr(serving.mcp_chat, "make_client", lambda: None)    # no API key in CI
 
     def open_page(title: str) -> AppTest:
+        st.cache_resource.clear()            # get_claude() result must not leak between tests
         real_page = st.Page
 
         def page(fn, title_=None, **kw):     # make the requested page the default one
@@ -97,21 +98,60 @@ def app(monkeypatch):
     return open_page
 
 
+def _markdown(at) -> str:
+    return " ".join(m.value for m in at.markdown)
+
+
 @pytest.mark.parametrize("title", PAGES)
 def test_every_page_renders(app, title):
     at = app(title)
     assert not at.exception, at.exception
-    assert [t.value for t in at.title] == [title]
-    assert any("not a patient's bill" in i.value for i in at.info)       # caveat on every page
+    text = _markdown(at)
+    header = {"Overview": "Chicago health price benchmarking"}.get(title, title)
+    assert f">{header}<" in text                                          # page header band
+    assert "not a patient&#x27;s bill" in text or "not a patient's bill" in text   # caveat footer
+
+
+@pytest.mark.parametrize("title", PAGES)
+def test_no_bare_dollar_in_html(app, title):
+    """Two bare "$" in st.markdown render the text between them as LaTeX."""
+    at = app(title)
+    html_blocks = [m.value for m in at.markdown if m.value.lstrip().startswith("<")]
+    assert html_blocks and all("$" not in b for b in html_blocks)
 
 
 def test_employer_page_shows_like_for_like_headline(app):
     at = app("Employer benchmark")
-    text = " ".join(m.value for m in at.markdown)
+    text = _markdown(at)
     assert "1.32×" in text and "BCBSIL PPO" in text
-    assert "\\$810.08" in text                    # escaped, so st.markdown does not render LaTeX
+    assert "&#36;649.69" in text                  # my plan's median, "$" kept out of LaTeX
 
 
-def test_ask_page_without_key_explains_how_to_enable(app):
-    at = app("Ask Claude")
-    assert any("ANTHROPIC_API_KEY" in w.value for w in at.warning)
+def test_every_control_has_help(app):
+    for title in ("Employer benchmark", "Employee lookup"):
+        at = app(title)
+        widgets = list(at.selectbox) + list(at.text_input) + list(at.toggle)
+        assert widgets and all(w.help for w in widgets), title
+
+
+def test_chat_panel_without_key_explains_how_to_enable(app):
+    at = app("Overview")
+    assert any("ANTHROPIC_API_KEY" in i.value for i in at.info)
+    assert any("Ask Claude" in m.value for m in at.markdown)
+
+
+def test_chat_panel_can_be_hidden(app):
+    at = app("Overview")
+    at.toggle(key="show_chat").set_value(False).run()
+    assert not at.exception
+    assert not any("ANTHROPIC_API_KEY" in i.value for i in at.info)
+
+
+def test_chat_panel_with_key_offers_examples(app, monkeypatch):
+    import serving.mcp_chat
+    monkeypatch.setattr(serving.mcp_chat, "make_client", lambda: object())
+    at = app("Employer benchmark")
+    assert not at.exception
+    labels = [b.label for b in at.button]
+    assert any("brain MRI" in label for label in labels)
+    assert len(at.chat_input) == 1

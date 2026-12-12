@@ -615,7 +615,7 @@ Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 ra
 | Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others" and rank; same-provider insurer comparison; save the comparison | `SERVE.SERVICE_BENCHMARK`, `SERVE.CROSS_PAYER` → Cloud SQL `saved_comparison` |
 | Employee lookup | Employees | Chicago providers for a service by ZIP, rank in the ZIP and vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
 | Data coverage | Both | Share comparable, conflicts, Chicago providers, date mismatches, what changed between releases | `SERVE.COVERAGE`, `SERVE.RELEASE_CHANGE`, `SERVE.SERVE_BUILD` |
-| Ask Claude panel | Both | Side panel on every page (toggle): plain-English questions answered by Claude through the same five read-only tools as the MCP server, with example questions, the tool calls shown, and the scope caveat. Needs `ANTHROPIC_API_KEY` | `serving/` → `SERVE.*` (read-only role) |
+| Ask Claude panel | Both | Side panel on every page (toggle): plain-English questions answered by Claude, whose only tools are the five read-only tools of our MCP server, called over MCP; example questions, the tools used under each answer, and the scope caveat. Needs `ANTHROPIC_API_KEY` | `serving/mcp_chat.py` → MCP → `mcp_server/server.py` → `serving/queries.py` → `SERVE.*` (read-only role) |
 
 The mapping-correction demo (update + audit event in one transaction, then a new SCD2 version) runs in `psql` against Cloud SQL (`ops_sql/demo_transactions.sql`), not in the app.
 
@@ -810,7 +810,7 @@ chicago-health-price-benchmarking/
 
 - **Monthly automation:** Cloud Scheduler → a Docker image of the parser on Cloud Run Jobs → `COPY INTO` → `verify.sql` alerts. UHC moves to quarterly publication in 2027, which the same schedule absorbs.
 - **Cloud deployment:** add Deploy dev → Deploy prod (manual approval) jobs that run the published `ghcr.io` image on Cloud Run, with the read-only Snowflake credential in Secret Manager.
-- **Ask Claude for everyone:** the in-app page already uses the same read-only tools as the MCP server; a hosted deployment would let users without Claude Desktop ask questions.
+- **Ask Claude for everyone:** the in-app panel already calls the same read-only MCP tools as Claude Desktop; a hosted deployment would let users without Claude Desktop ask questions.
 - **Parse once per price table:** fingerprint files before parsing; most employer files repeat their network's table, so most of the compute can be skipped.
 - **More payers:** each new payer is a source adapter and a row in `DIM_PAYER`, not a redesign.
 
