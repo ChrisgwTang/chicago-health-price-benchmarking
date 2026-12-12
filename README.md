@@ -503,25 +503,27 @@ All 48 files finished (`status = complete`). UMR: 34 Dec-2026 employer / network
 
 ### 8.1 Volume is not information
 
-![Size funnel](eda/figures/01_size_funnel.png)
+![Volume funnel](eda/figures/12_volume_funnel.png)
 
-≈ 18,800 billing codes are scanned per file and 5 are kept: 187 GB of JSON becomes 73 MB of rates. Across files the reduction is larger still, because most employer files repeat their network's price table (§8.3).
+Of the 10.96 TB of UMR Choice Plus files UHC published in December, we downloaded and parsed **48 files** (37 UMR employer / network files and BCBSIL's 11 own network files): **0.54 TB compressed**, which decode to **10.7 TB of JSON** streamed and parsed for **28.6 M rate rows**. Within one file, ≈ 18,800 billing codes are scanned and 5 are kept: 187 GB of JSON becomes 73 MB of rates. Most employer files repeat their network's price table (§8.3), so one representative per table is loaded into the warehouse (§7).
 
 ### 8.2 Same plan, same service, very different prices
 
-![Rate dispersion](eda/figures/03_rate_dispersion_by_service.png)
+![Rate dispersion, Chicago](eda/figures/13_dispersion_chicago.png)
 
-Choice-Plus_8 (Nov 2026), no modifier, one rate per provider reference, nationwide:
+Chicago provider groups, whole service at the office (like for like, §6), latest release of each plan (`SERVE.SERVICE_BENCHMARK`):
 
-| Service | p10 | Median | p90 | p90 / p10 |
-|---|---|---|---|---|
-| MRI brain (70553) | $303 | $486 | $1,152 | **3.8×** |
-| MRI knee (73721) | $190 | $302 | $631 | 3.3× |
-| Colonoscopy (45378) | $296 | $420 | $710 | 2.4× |
-| Office visit (99213) | $54 | $76 | $134 | 2.5× |
-| Metabolic panel (80053) | $4.44 | $6.29 | $9.60 | 2.2× |
+| Service | Choice Plus 8: p10 · median · p90 (p90 ÷ p10) | Choice Plus: p10 · median · p90 (p90 ÷ p10) | BCBSIL PPO: p10 · median · p90 (p90 ÷ p10) |
+|---|---|---|---|
+| MRI brain (70553) | $318 · $650 · $1,096 (**3.4×**) | $309 · $409 · $962 (**3.1×**) | $689 · $810 · $810 (**1.2×**) |
+| MRI knee (73721) | $201 · $393 · $625 (**3.1×**) | $194 · $256 · $593 (**3.1×**) | $425 · $500 · $500 (**1.2×**) |
+| Colonoscopy (45378) | $308 · $414 · $777 (**2.5×**) | $290 · $398 · $782 (**2.7×**) | $299 · $673 · $673 (**2.3×**) |
+| Office visit (99213) | $62 · $77 · $152 (**2.4×**) | $63 · $77 · $156 (**2.5×**) | $88 · $103 · $103 (**1.2×**) |
+| Metabolic panel (80053) | – (3 groups) | – (8 groups) | $8.98 · $10.56 · $10.56 (**1.2×**) |
 
-MRI knee is priced at 63 % of MRI brain at the same providers (p10–p90: 0.57–0.66): prices follow a shared fee schedule scaled per provider. The modifier matters as much as the provider: a professional-component (`26`) MRI knee is a fraction of the global price.
+Within a UMR network the same service costs 2.4–3.4× more at the 90th-percentile provider than at the 10th. BCBSIL PPO pays most Chicago providers one schedule price (the median equals the p90), so its spread is 1.2× except for colonoscopy; its higher median (§8.5) comes from that single price being high, not from a long tail. UMR's metabolic panel is left out: almost all of its lab prices are under the custom place-of-service code `CSTM-00` (§6). An earlier version of this table used Choice-Plus_8 nationwide with office and facility prices pooled (A12 in `docs/anomalies_log.md`).
+
+Nationwide in Choice-Plus_8 (Nov 2026), MRI knee is priced at 63 % of MRI brain at the same providers (p10–p90: 0.57–0.66): prices follow a shared fee schedule scaled per provider. The modifier matters as much as the provider: a professional-component (`26`) MRI knee is a fraction of the global price.
 
 ![MRI knee by modifier](eda/figures/04_mri_knee_by_modifier.png)
 

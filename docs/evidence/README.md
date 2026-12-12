@@ -61,3 +61,10 @@ Choice-Plus_8: Nov 2026 rows in MART vs the Dec 2026 file uploaded to `STAGING`,
 
 One recorded Claude Code answer over the MCP server (question, tool called, verbatim answer),
 with the numbers checked against `SERVE.CROSS_PAYER`. Text, not a dataset.
+
+## service_benchmark_chicago_national.csv — `SERVE.SERVICE_BENCHMARK`, professional, office and facility
+
+One row per geography (chicago / national) × plan × service × price component × setting, from the
+production SERVE build of 2026-12-11 (`verify_serve.sql` 24 / 24). Columns: GEOGRAPHY, PAYER_CODE,
+PLAN_NAME, NETWORK_NAME, BILLING_CODE, PRICE_COMPONENT, SETTING, PROVIDER_GROUPS (benchmark units),
+P10, MEDIAN, P90 (USD over provider groups). Used by README §8.2 / §8.4 and `eda/final_figures.py`.
