@@ -14,6 +14,10 @@ Pages
 - Employee lookup: lowest and highest published prices at Chicago providers near a ZIP.
 - Data coverage: how much of the loaded data supports a valid comparison.
 
+Ask Claude panel (right-hand side, every page): plain-English questions answered by Claude,
+whose only tools are the five read-only tools of our MCP server, called over MCP
+(serving/mcp_chat.py). Needs ANTHROPIC_API_KEY; hide it with the toggle at the top.
+
 Reads only HEALTH_PRICE.SERVE with the read-only role (warehouse/serve_role.sql).
 """
 from __future__ import annotations
@@ -90,11 +94,28 @@ HELP = {
     "save_who": "Who is saving it; stored with the comparison for the audit trail.",
     "save": "Writes the service and the filters above to Cloud SQL (one row in "
             "saved_comparison). Nothing is written to Snowflake.",
+    "show_chat": "Show or hide the Ask Claude panel on the right. Claude answers only through "
+                 "the five read-only tools of our MCP server (the same ones Claude Desktop uses).",
+    "chat_clear": "Start a new conversation; Claude forgets the earlier questions.",
+    "chat_example": "Ask this example question.",
 }
 
 CSS = f"""
 <style>
-.block-container {{padding-top: 1.6rem; max-width: 1280px;}}
+.block-container {{padding-top: 4.75rem; max-width: 1560px;}}
+.hp-toolbar {{height: 0;}}
+div[data-testid="stHorizontalBlock"]:has(.hp-toolbar) {{margin-bottom: -0.4rem;}}
+div[data-testid="stHorizontalBlock"]:has(.hp-chat-anchor) {{align-items: flex-start;}}
+div[data-testid="stColumn"]:has(.hp-chat-anchor) {{position: sticky; top: 4.2rem;
+  align-self: flex-start;}}
+.hp-chat-head {{display: flex; align-items: center; gap: 10px; margin: 0 0 0.2rem;}}
+.hp-chat-icon {{width: 30px; height: 30px; border-radius: 8px; background: {BLUE}; color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem;}}
+.hp-chat-head p {{margin: 0;}}
+.hp-chat-title {{font-weight: 600; color: {NAVY}; font-size: 1.02rem;}}
+.hp-chat-sub {{font-size: 0.76rem; color: {MUTED};}}
+div[data-testid="stChatMessage"] {{background: {PALE}; border-radius: 10px; padding: 0.55rem 0.7rem;}}
+div[data-testid="stChatMessage"] p {{font-size: 0.9rem;}}
 h1, h2, h3 {{color: {NAVY}; font-weight: 600; letter-spacing: -0.01em;}}
 .hp-hero {{background: {PALE}; border: 1px solid {BORDER}; border-radius: 14px;
   padding: 1.1rem 1.4rem; margin-bottom: 1rem;}}
@@ -170,7 +191,8 @@ def esc(value) -> str:
 
 
 def raw_html(markup: str) -> None:
-    st.markdown(markup, unsafe_allow_html=True)
+    # "&#36;" instead of "$": two bare "$" in st.markdown render the text between as LaTeX
+    st.markdown(markup.replace("$", "&#36;"), unsafe_allow_html=True)
 
 
 def hero(eyebrow: str, title: str, question: str) -> None:
@@ -546,6 +568,10 @@ def coverage_page() -> None:
            "NPIs with a Chicago address")])
 
     if not rows.empty:
+        for col, default in (("is_latest_release", True), ("benchmark_rows", 0),
+                             ("chicago_fact_rows", 0), ("network_name", None)):
+            if col not in rows:
+                rows[col] = default
         latest = rows[rows["is_latest_release"].fillna(False).astype(bool)]
         left, right = st.columns([1, 2], gap="large")
         with left:
@@ -591,6 +617,94 @@ def coverage_page() -> None:
     footer()
 
 
+# --------------------------------------------------------------------------- ask Claude panel
+CHAT_EXAMPLES = [
+    "Is BCBSIL PPO more expensive than Choice Plus for a brain MRI in Chicago?",
+    "Which providers in ZIP 60611 have the lowest office-visit price?",
+    "How much of the data can be compared across insurers?",
+]
+
+
+@st.cache_resource(show_spinner=False)
+def get_claude():
+    from serving.mcp_chat import make_client
+    return make_client()
+
+
+def md_safe(text: str) -> str:
+    """Two bare "$" in st.markdown render as LaTeX; escape them."""
+    return text.replace("$", "\\$")
+
+
+def _tool_summary(calls: list[dict]) -> str:
+    return ", ".join(f"`{c['tool']}`" + (" (error)" if c.get("is_error") else "") for c in calls)
+
+
+def assistant_panel() -> None:
+    raw_html('<div class="hp-chat-anchor"></div>')
+    with st.container(border=True):
+        head, clear = st.columns([4, 1.3], vertical_alignment="center")
+        head.markdown(
+            '<div class="hp-chat-head"><div class="hp-chat-icon">AI</div><div>'
+            '<p class="hp-chat-title">Ask Claude</p>'
+            '<p class="hp-chat-sub">Answers through our MCP server, read-only</p></div></div>',
+            unsafe_allow_html=True)
+        st.session_state.setdefault("mcp_chat", [])      # shown: role, text, tool calls
+        st.session_state.setdefault("mcp_history", [])   # sent back to Claude
+        clear.button("Clear", key="chat_clear", help=HELP["chat_clear"], width="stretch",
+                     on_click=lambda: (st.session_state["mcp_chat"].clear(),
+                                       st.session_state["mcp_history"].clear()))
+        client = get_claude()
+        if client is None:
+            st.info("Set ANTHROPIC_API_KEY in .env and restart the app to turn on this panel. "
+                    "The same five tools also work in Claude Desktop over MCP (README §9).",
+                    icon=":material/key:")
+            return
+
+        box = st.container(height=470, border=False)
+        picked = None
+        with box:
+            if not st.session_state["mcp_chat"]:
+                st.caption("Ask about published prices for the five services. Try:")
+                for i, q in enumerate(CHAT_EXAMPLES):
+                    if st.button(q, key=f"chat_ex_{i}", help=HELP["chat_example"], width="stretch"):
+                        picked = q
+            for turn in st.session_state["mcp_chat"]:
+                with st.chat_message(turn["role"]):
+                    st.markdown(md_safe(turn["text"]))
+                    if turn.get("calls"):
+                        st.caption("Tools: " + _tool_summary(turn["calls"]))
+
+        question = st.chat_input("Ask about Chicago prices…", key="chat_input") or picked
+        if not question:
+            return
+        from serving import mcp_chat
+
+        st.session_state["mcp_chat"].append({"role": "user", "text": question})
+        with box:
+            with st.chat_message("user"):
+                st.markdown(md_safe(question))
+            with st.chat_message("assistant"):
+                with st.status("Asking the MCP server…", expanded=False) as status:
+                    try:
+                        answer = mcp_chat.ask(client, st.session_state["mcp_history"], question,
+                                              on_tool=lambda name, args: status.write(f"`{name}` {args}"))
+                        status.update(label=f"Done · {len(answer.tool_calls)} tool call(s)",
+                                      state="complete")
+                    except Exception as exc:  # API key, network, MCP server, Snowflake
+                        status.update(label="Failed", state="error")
+                        st.error(f"Could not answer ({type(exc).__name__}). Check ANTHROPIC_API_KEY, "
+                                 "the network and the Snowflake settings in .env.")
+                        st.session_state["mcp_history"].clear()
+                        st.session_state["mcp_chat"].pop()
+                        return
+                st.markdown(md_safe(answer.text))
+                if answer.tool_calls:
+                    st.caption("Tools: " + _tool_summary(answer.tool_calls))
+        st.session_state["mcp_chat"].append({"role": "assistant", "text": answer.text,
+                                             "calls": answer.tool_calls})
+
+
 # --------------------------------------------------------------------------- navigation
 raw_html(CSS)
 pg = st.navigation([
@@ -598,5 +712,18 @@ pg = st.navigation([
     st.Page(employer_page, title="Employer benchmark", icon=":material/business:"),
     st.Page(employee_page, title="Employee lookup", icon=":material/person_search:"),
     st.Page(coverage_page, title="Data coverage", icon=":material/fact_check:"),
-], position="top")   # page links in the top bar; no sidebar
-pg.run()
+], position="top")   # page links in the top bar; no left sidebar
+
+# slim toolbar row under the top bar, right-aligned: show / hide the assistant panel
+marker_col, toggle_col = st.columns([5, 1], vertical_alignment="center")
+marker_col.markdown('<div class="hp-toolbar"></div>', unsafe_allow_html=True)
+show_chat = toggle_col.toggle("Ask Claude panel", value=True, key="show_chat",
+                              help=HELP["show_chat"])
+if show_chat:
+    page_col, chat_col = st.columns([0.68, 0.32], gap="large")
+    with page_col:
+        pg.run()
+    with chat_col:
+        assistant_panel()
+else:
+    pg.run()

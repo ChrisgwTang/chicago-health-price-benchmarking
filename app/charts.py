@@ -288,14 +288,16 @@ def coverage_funnel(steps: list[tuple[str, float]]) -> alt.Chart:
 
 def plan_composition(rows: pd.DataFrame) -> alt.Chart:
     """Latest release of each plan: what share of its rows feeds the benchmarks."""
-    d = rows[rows["is_latest_release"].fillna(False).astype(bool)].copy()
+    d = rows.copy()
+    if "is_latest_release" in d:
+        d = d[d["is_latest_release"].fillna(False).astype(bool)]
     parts = []
     for _, r in d.iterrows():
         total = float(r["fact_rows"] or 0)
         bench = float(r.get("benchmark_rows") or 0)
         unres = float(r.get("unresolved_component_rows") or 0)
         rest = max(0.0, total - bench - unres)
-        plan = r["network_name"] or r["plan_name"]
+        plan = r.get("network_name") or r["plan_name"]
         parts += [(plan, "used in benchmarks", bench, 1), (plan, "imaging part unknown", unres, 2),
                   (plan, "other (modifiers, non-dollar)", rest, 3)]
     long = pd.DataFrame(parts, columns=["plan", "part", "rows", "order"])

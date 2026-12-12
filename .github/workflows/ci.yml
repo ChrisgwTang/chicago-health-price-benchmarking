@@ -1,13 +1,25 @@
 # .github/workflows/ci.yml
-# CI for chicago-health-price-benchmarking
-#   - test:   install requirements, run pytest (DB tests auto-skip without OPS_TEST_PG_HOST)
-#   - docker: build the serving image (Streamlit + MCP) and run the test suite inside it
-# No secrets are needed: tests use saved fixtures, the image never bakes in .env.
-name: CI
+# CI/CD for chicago-health-price-benchmarking:  Lint -> Test -> Build -> Smoke test -> Release
+#
+#   lint     ruff (pyflakes + pycodestyle, settings in ruff.toml)
+#   test     pytest: parser / ingest / OLTP unit tests (Postgres tests auto-skip without
+#            OPS_TEST_PG_HOST), SERVE query layer, MCP tools, Ask Claude tool loop, and a
+#            headless smoke test of every Streamlit page (tests/test_app.py)
+#   build    build the serving image (Streamlit + MCP server), run the test suite inside it;
+#            on pushes, publish it to GitHub Container Registry (ghcr.io) tagged with the
+#            commit, the branch (latest on main) or the release version
+#   smoke    start the built image: Streamlit health endpoint answers "ok", the MCP server
+#            loads its five read-only tools
+#   release  on a version tag (v*): GitHub Release with generated notes and the image tag
+#
+# No project secrets are used. Snowflake / Cloud SQL / Anthropic credentials are supplied
+# at run time from .env and are never baked into the image (.dockerignore excludes .env).
+name: CI/CD
 
 on:
   push:
     branches: [main, develop]
+    tags: ["v*"]
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
@@ -15,9 +27,31 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAME: chicago-health-prices
+
 jobs:
-  test:
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: ruff check
+        run: |
+          pip install ruff==0.17.7
+          ruff check --output-format=github .
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    needs: lint
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -26,18 +60,102 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt
-      - name: Run tests
-        run: pytest -q
+      - name: Run tests (unit, SERVE queries, MCP tools, Streamlit pages)
+        run: pytest -q -rs
 
-  docker:
+  build:
+    name: Build
     runs-on: ubuntu-latest
     needs: test
+    permissions:
+      contents: read
+      packages: write          # publish to ghcr.io with the workflow's own token
+    outputs:
+      image: ${{ steps.tags.outputs.image }}
     steps:
       - uses: actions/checkout@v4
-      # Skipped automatically on branches that do not have the Dockerfile yet
+      - name: Image name and tags
+        id: tags
+        run: |
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          image="ghcr.io/${owner}/${IMAGE_NAME}"
+          tags="${image}:sha-${GITHUB_SHA::7}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags="$tags ${image}:${GITHUB_REF_NAME}"; fi
+          if [[ "$GITHUB_REF" == refs/heads/* ]]; then tags="$tags ${image}:${GITHUB_REF_NAME//\//-}"; fi
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then tags="$tags ${image}:latest"; fi
+          echo "image=${image}:sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "Tags: ${tags}"
       - name: Build serving image
-        if: hashFiles('Dockerfile') != ''
-        run: docker build -t chicago-health-prices:ci .
+        run: |
+          docker build -t "${IMAGE_NAME}:ci" \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" .
       - name: Run tests inside the image
-        if: hashFiles('Dockerfile') != ''
-        run: docker run --rm chicago-health-prices:ci python -m pytest -q
+        run: docker run --rm "${IMAGE_NAME}:ci" python -m pytest -q
+      - name: Save image for the smoke test
+        run: docker save "${IMAGE_NAME}:ci" | gzip > image.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serving-image
+          path: image.tar.gz
+          retention-days: 1
+      - name: Publish to GitHub Container Registry
+        if: github.event_name == 'push'
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for t in $TAGS; do
+            docker tag "${IMAGE_NAME}:ci" "$t"
+            docker push "$t"
+          done
+
+  smoke:
+    name: Smoke test
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: serving-image
+      - name: Load image
+        run: gunzip -c image.tar.gz | docker load
+      - name: Streamlit app starts and is healthy
+        run: |
+          docker run -d --name app -p 8501:8501 "${IMAGE_NAME}:ci"
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8501/_stcore/health; then echo " <- healthy after ${i} tries"; break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8501/_stcore/health | grep -q ok
+      - name: MCP server loads its five read-only tools
+        run: |
+          docker run --rm "${IMAGE_NAME}:ci" python -c "
+          import asyncio, mcp_server.server as s
+          tools = asyncio.run(s.mcp.list_tools())
+          names = sorted(t.name for t in tools)
+          print(names)
+          assert len(names) == 5 and all(t.annotations.read_only_hint for t in tools)
+          "
+      - name: Container logs
+        if: always()
+        run: docker logs app 2>&1 | tail -40 || true
+
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    needs: [build, smoke]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write          # create the GitHub Release
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ needs.build.outputs.image }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes \
+            --title "Chicago Health Price Benchmarking ${GITHUB_REF_NAME}" \
+            --notes "Serving image: \`${IMAGE%:*}:${GITHUB_REF_NAME}\` (also \`${IMAGE}\`). Run: \`docker run -p 8501:8501 --env-file .env ${IMAGE%:*}:${GITHUB_REF_NAME}\`. See README §10."

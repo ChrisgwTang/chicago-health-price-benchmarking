@@ -9,3 +9,4 @@ snowflake-connector-python==4.8.0
 pandas==2.3.3
 streamlit==1.65.0
 mcp==2.3.0
+anthropic==2.20.0
