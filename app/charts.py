@@ -130,25 +130,24 @@ def cheaper_share(pairs: pd.DataFrame, a: str, b: str) -> alt.Chart:
     return bars.properties(height=40 * len(df) + 30)
 
 
-def service_ladders(bench: pd.DataFrame) -> alt.Chart:
-    """Small multiples: median price by plan for each service, its own dollar scale."""
+def service_ladder(bench: pd.DataFrame, service: str) -> alt.Chart:
+    """Median price by plan for one service (one small chart; it stretches to its column)."""
     df = bench.copy()
-    df["service"] = df["billing_code"].map(SHORT_SERVICE)
     df["plan"] = df["network_name"].fillna(df["plan_name"])
     df["txt"] = df["median"].map(lambda v: f"${v:,.0f}" if v >= 20 else f"${v:,.2f}")
-    base = alt.Chart().encode(
-        y=alt.Y("plan:N", title=None, sort="-x", axis=alt.Axis(labelLimit=120, labelColor=NAVY)),
-        x=alt.X("median:Q", title=None, axis=None))
+    top = float(df["median"].max()) * 1.35          # room for the value labels
+    base = alt.Chart(df).encode(
+        y=alt.Y("plan:N", title=None, sort="-x", axis=alt.Axis(labelLimit=110, labelColor=NAVY)),
+        x=alt.X("median:Q", title=None, axis=None, scale=alt.Scale(domain=[0, top])))
     bars = base.mark_bar(height=16, cornerRadiusEnd=5).encode(
-        color=alt.Color("payer_code:N", title=None,
-                        scale=alt.Scale(domain=list(PAYER_COLORS), range=list(PAYER_COLORS.values())),
-                        legend=alt.Legend(labelExpr="datum.label == 'bcbsil' ? 'BCBSIL' : 'UHC / UMR'")),
-        tooltip=["service:N", "plan_name:N", alt.Tooltip("median:Q", format="$,.2f"),
+        color=alt.Color("payer_code:N", legend=None,
+                        scale=alt.Scale(domain=list(PAYER_COLORS), range=list(PAYER_COLORS.values()))),
+        tooltip=["plan_name:N", alt.Tooltip("median:Q", format="$,.2f"),
                  alt.Tooltip("provider_groups:Q", format=",")])
     text = base.mark_text(align="left", dx=5, fontSize=11.5, fontWeight=600, color=NAVY).encode(text="txt:N")
-    return alt.layer(bars, text, data=df).properties(width=190, height=alt.Step(26)).facet(
-        facet=alt.Facet("service:N", title=None, sort=list(SHORT_SERVICE.values())), columns=3,
-        spacing={"row": 18, "column": 28}).resolve_scale(x="independent", y="independent")
+    return (bars + text).properties(
+        title=alt.TitleParams(service, fontSize=13, color=NAVY, anchor="start"),
+        height=alt.Step(26))
 
 
 # --------------------------------------------------------------------------- employer

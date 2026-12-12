@@ -106,7 +106,7 @@ CSS = f"""
 .hp-toolbar {{height: 0;}}
 div[data-testid="stHorizontalBlock"]:has(.hp-toolbar) {{margin-bottom: -0.4rem;}}
 div[data-testid="stHorizontalBlock"]:has(.hp-chat-anchor) {{align-items: flex-start;}}
-div[data-testid="stColumn"]:has(.hp-chat-anchor) {{position: sticky; top: 4.2rem;
+div[data-testid="stColumn"]:has(.hp-chat-anchor) {{position: sticky; top: 5.25rem;
   align-self: flex-start;}}
 .hp-chat-head {{display: flex; align-items: center; gap: 10px; margin: 0 0 0.2rem;}}
 .hp-chat-icon {{width: 30px; height: 30px; border-radius: 8px; background: {BLUE}; color: #fff;
@@ -329,7 +329,15 @@ def overview_page() -> None:
         with st.container(border=True):
             section("Median price by plan, every service",
                     "Whole service at the office, each service on its own dollar scale.")
-            show(charts.service_ladders(ladders), stretch=False)
+            raw_html(f'<p class="hp-caption"><span style="color:{BLUE}">●</span> BCBSIL &nbsp; '
+                     f'<span style="color:{charts.SKY}">●</span> UHC / UMR</p>')
+            ladders["service"] = ladders["billing_code"].map(SHORT_SERVICE)
+            services_present = [s for s in SHORT_SERVICE.values() if s in set(ladders["service"])]
+            for start in range(0, len(services_present), 3):          # responsive 3-column grid
+                cols = st.columns(3, gap="medium")
+                for col, name in zip(cols, services_present[start:start + 3]):
+                    with col:
+                        show(charts.service_ladder(ladders[ladders["service"] == name], name))
 
     missing = sorted(set(SHORT_SERVICE[c] for c in SERVICE_CODES)
                      - set(SHORT_SERVICE.get(c, c) for c in pairs["billing_code"]))
@@ -661,7 +669,7 @@ def assistant_panel() -> None:
                     icon=":material/key:")
             return
 
-        box = st.container(height=470, border=False)
+        box = st.container(height=360, border=False)    # panel stays shorter than the screen
         picked = None
         with box:
             if not st.session_state["mcp_chat"]:
