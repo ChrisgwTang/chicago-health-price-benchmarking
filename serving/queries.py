@@ -177,6 +177,8 @@ WHERE billing_code = %(code)s
 ORDER BY rate, provider_name, plan_name
 LIMIT %(limit)s
 """
+# Same query, highest prices first (sort direction cannot be a bound parameter)
+SQL_LOOKUP_DESC = SQL_LOOKUP.replace("ORDER BY rate, provider_name", "ORDER BY rate DESC, provider_name")
 
 SQL_COMPARE = """
 SELECT geography, billing_code, service_label, billing_class, price_component, setting,
@@ -290,9 +292,10 @@ def benchmark_service(db: Database, code: Any, chicago_only: bool = True,
 def lookup_provider_rates(db: Database, code: Any, zip_prefix: Any,
                           billing_class: Any = "professional", plan_name: Any = None,
                           limit: Any = 20, price_component: Any = "global",
-                          setting: Any = None) -> dict[str, Any]:
+                          setting: Any = None, sort: Any = "lowest") -> dict[str, Any]:
     code = validate_code(code)
     zip_prefix = validate_zip_prefix(zip_prefix)
+    sort = _validate_choice(sort, ("lowest", "highest"), "sort", allow_none=False)
     billing_class = validate_billing_class(billing_class, allow_none=False)
     price_component = validate_component(price_component)
     setting = validate_setting(setting)
@@ -302,7 +305,8 @@ def lookup_provider_rates(db: Database, code: Any, zip_prefix: Any,
     if not build_info(db).get("chicago_available"):
         note = ("No Chicago provider locations loaded yet (NPPES pending), so there are no "
                 "provider-level results to show.")
-    rows = db.query(SQL_LOOKUP, {"code": code, "billing_class": billing_class,
+    rows = db.query(SQL_LOOKUP if sort == "lowest" else SQL_LOOKUP_DESC,
+                    {"code": code, "billing_class": billing_class,
                                  "zip_like": zip_prefix + "%", "plan_name": plan_name,
                                  "price_component": price_component, "setting": setting,
                                  "limit": limit})
@@ -312,7 +316,7 @@ def lookup_provider_rates(db: Database, code: Any, zip_prefix: Any,
     scope = {"service": SERVICES[code], "billing_code": code, "zip_prefix": zip_prefix,
              "billing_class": billing_class, "price_component": price_component or "all",
              "setting": setting or "all", "plan_name": plan_name or "all plans",
-             "geography": "chicago", "price_definition": PRICE_DEFINITION,
+             "sort": sort, "geography": "chicago", "price_definition": PRICE_DEFINITION,
              "rank_note": "rank_in_zip and chicago_percentile are within the same plan, "
                           "service, billing class, price component and setting; 1 = lowest price."}
     return _result(rows, scope, note)
