@@ -615,7 +615,7 @@ Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 ra
 | Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others" and rank; same-provider insurer comparison; save the comparison | `SERVE.SERVICE_BENCHMARK`, `SERVE.CROSS_PAYER` → Cloud SQL `saved_comparison` |
 | Employee lookup | Employees | Chicago providers for a service by ZIP, rank in the ZIP and vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
 | Data coverage | Both | Share comparable, conflicts, Chicago providers, date mismatches, what changed between releases | `SERVE.COVERAGE`, `SERVE.RELEASE_CHANGE`, `SERVE.SERVE_BUILD` |
-| Ask Claude (right-hand panel on every page) | Both | Plain-English questions answered by Claude, whose only tools are the five read-only tools of our MCP server, called over MCP (the app starts `mcp_server/server.py` over stdio); lists the tools used and ends with the caveat. Hide it with the toggle at the top. Needs `ANTHROPIC_API_KEY` | `serving/mcp_chat.py` → MCP → `mcp_server/server.py` → `serving/queries.py` → `SERVE.*` |
+| Ask Claude panel | Both | Side panel on every page (toggle): plain-English questions answered by Claude, whose only tools are the five read-only tools of our MCP server, called over MCP; example questions, the tools used under each answer, and the scope caveat. Needs `ANTHROPIC_API_KEY` | `serving/mcp_chat.py` → MCP → `mcp_server/server.py` → `serving/queries.py` → `SERVE.*` (read-only role) |
 
 The mapping-correction demo (update + audit event in one transaction, then a new SCD2 version) runs in `psql` against Cloud SQL (`ops_sql/demo_transactions.sql`), not in the app.
 
@@ -630,6 +630,10 @@ Screenshots (`docs/figures/`):
 | Employee lookup: lowest and highest MRI prices near ZIP 60611 | Data coverage: can the numbers be trusted? |
 |---|---|
 | ![Employee lookup](docs/figures/app_employee.png) | ![Data coverage](docs/figures/app_coverage.png) |
+
+| Ask Claude panel (on every page): *"Is BCBSIL PPO more expensive than Choice Plus for a brain MRI in Chicago?"* answered from two read-only tool calls |
+|---|
+| ![Ask Claude](docs/figures/app_ask_claude.png) |
 
 ### Claude over MCP (`mcp_server/`)
 
