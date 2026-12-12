@@ -1,0 +1,18 @@
+# Never copy secrets, data or local environments into the image
+.env
+*.env
+!.env.example
+credentials/
+*service-account*.json
+*.pem
+*.p8
+data/
+*.json.gz
+*.parquet
+.venv/
+.git/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store

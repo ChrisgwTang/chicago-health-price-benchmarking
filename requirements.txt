@@ -4,3 +4,8 @@ ijson==3.6.0
 pytest==9.2.0
 pg8000==1.31.5
 cloud-sql-python-connector[pg8000]==1.22.0
+# Serving: Snowflake SERVE layer -> Streamlit app + MCP server
+snowflake-connector-python==4.8.0
+pandas==2.3.3
+streamlit==1.65.0
+mcp==2.3.0

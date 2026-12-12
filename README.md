@@ -2,7 +2,7 @@
   BEFORE SUBMITTING (delete this comment when done)
   [ ] Replace every "TBD" with the final number (tools/tally_silver.py, warehouse/verify.sql, verify_serve.sql)
   [ ] Chicago-filtered findings (after NPPES) in §8
-  [ ] Commit warehouse/verify.sql, build_serve.sql, verify_serve.sql; app/ and mcp/ folders match §9 and §11
+  [ ] Commit warehouse/verify.sql, build_serve.sql, verify_serve.sql; app/ and mcp_server/ folders match §9 and §11
   [ ] Add Streamlit / MCP screenshots to docs/figures/
   [ ] No keys, passwords, tokens, account identifiers or connection strings anywhere in the repo
 -->
@@ -369,7 +369,7 @@ erDiagram
 | Place-of-service lists | ≈ 8.4 POS codes per price | Exploded to one fact row per POS code |
 | Repeated employer files | 6 Dec-2026 Choice Plus employer files: 3 have identical prices, the other 3 differ in < 0.02 % of rows | Content fingerprint per file; load one representative per network into the warehouse |
 | BlueCard | 98 % of files behind BCBSIL employer indexes belong to other states' Blue plans | Keep files whose `reporting_entity_name` is Blue Cross and Blue Shield of Illinois |
-| Different coding conventions | UMR splits MRI into `26` / `TC` modifiers (47 % of rows); BCBSIL publishes one global price (0 % with modifiers) | Compare like with like: global (no-modifier) prices only |
+| Different coding conventions | UMR splits MRI into `26` (read) / `TC` (scan) modifiers plus a global price; BCBSIL publishes no modifiers and prices the same code by place of service (hospital ≈ $175, the read; office ≈ $810, global). Comparing "no modifier" prices made BCBSIL imaging look ~60 % cheaper | Every SERVE price carries a `price_component` (global / professional component / technical component / facility fee) and a `setting` (office / facility / lab / other), derived from modifiers or, for a payer without 26/TC, from place of service; cross-payer pairs require the same component and setting (`warehouse/build_serve.sql`). Imaging prices whose component cannot be told are left out and counted. The TiC schema makes modifiers optional, a known gap ([CMS discussion #633](https://github.com/CMSgov/price-transparency-guide/discussions/633)) |
 | Mismatched release dates | HCA and Children's files: filename 2026-11-01, internal date 2026-12-01; BCBSIL "2026-12" files dated 2026-11-02 inside | Keep both dates, flag `date_mismatch`; the release is defined by the filename date |
 | Non-dollar and conflicting rates | Percentage-of-charge prices; 61,475 grain rows published with two rates (0.21 %) | `is_comparable = FALSE`; lowest rate kept with `has_rate_conflict = TRUE` |
 | TIN formats differ by payer | BCBSIL `01-0636277` vs UHC `010636277` | Cross-payer matching on NPI; TINs normalized before hashing |
@@ -463,17 +463,33 @@ Medians over rate rows, all modifiers. More networks (Options PPO, Choice EPO, C
 
 ### 8.5 Across insurers, at the same providers
 
-BCBSIL PPO vs UMR Choice Plus on the **73,977 NPIs that are in both networks** (47 % of BCBSIL PPO's NPIs, mostly in Illinois). Global (no-modifier) prices:
+BCBSIL PPO vs UMR Choice Plus (`UHC-CHOICE-PLUS_P4`) at the **Chicago NPIs that both price a service, like for like**: same price component and same setting (§6). UMR marks the imaging components with modifiers (`26` = read, `TC` = scan); BCBSIL prices the same code by place of service (office = global, hospital = the read, because the hospital bills the scan). The ratio is the median over NPIs of BCBSIL ÷ UMR at the same NPI (`SERVE.CROSS_PAYER.median_of_ratios`); the medians are each insurer's median over those NPIs.
 
-| Service | NPIs compared | BCBSIL median | UMR median | BCBSIL ÷ UMR | BCBSIL cheaper at |
-|---|---|---|---|---|---|
-| MRI brain | 47,413 | $481.43 | $560.26 | **0.82** | 65 % |
-| MRI knee | 51,724 | $328.83 | $355.97 | **0.89** | 60 % |
-| Colonoscopy | 52,231 | $505.20 | $500.00 | 1.01 | 50 % |
-| Metabolic panel | 63,492 | $7.03 | $6.34 | **1.07** | 44 % |
-| Office visit | 73,287 | $83.47 | $94.23 | **0.94** | 59 % |
+| Service | Price component | Setting | Chicago NPIs | BCBSIL median | UMR median | BCBSIL ÷ UMR | BCBSIL cheaper at |
+|---|---|---|---|---|---|---|---|
+| MRI brain (70553) | global (read + scan) | office | 9,844 | $810.08 | $560.26 | **1.32** | 19 % |
+| MRI brain (70553) | professional component (read) | facility | 9,831 | $174.74 | $153.50 | **1.35** | 24 % |
+| MRI knee (73721) | global (read + scan) | office | 10,711 | $499.67 | $355.29 | **1.38** | 24 % |
+| MRI knee (73721) | professional component (read) | facility | 10,693 | $157.99 | $90.49 | **1.93** | 9 % |
+| Colonoscopy (45378) | global | office | 10,842 | $672.78 | $543.77 | **1.31** | 16 % |
+| Colonoscopy (45378) | global | facility | 10,841 | $337.63 | $310.18 | **1.16** | 27 % |
+| Office visit (99213) | global | office | 13,299 | $103.09 | $102.85 | **1.28** | 31 % |
+| Office visit (99213) | global | facility | 13,299 | $63.84 | $71.25 | **1.14** | 38 % |
+| Metabolic panel (80053) | global | – | 6 | – | – | not comparable | – |
 
-**No insurer is cheaper everywhere.** At the same providers, BCBSIL PPO's imaging is 11–18 % below UMR Choice Plus and office visits ≈ 6 % below; colonoscopy is at parity and the lab panel is ≈ 7 % higher. An employer comparing networks has to compare service by service, which is what this platform does.
+**At the same Chicago providers and like for like, BCBSIL PPO pays more than UMR Choice Plus for every service we can compare:** 1.3–1.4× for MRI as a whole service, 1.35× (brain) to 1.93× (knee) for the radiologist's read alone, 1.16–1.31× for a colonoscopy and 1.14–1.28× for an office visit. BCBSIL is cheaper at only 9–38 % of the shared providers. Ratios still vary widely by provider, so an employer has to compare service by service. Two details:
+
+- BCBSIL pays nearly the same for the read of a brain and a knee MRI ($175 vs $158), while UMR scales it with the study ($154 vs $90); that is why the knee read is the largest gap.
+- For 99213 the two insurers' medians are almost equal (office $103.09 vs $102.85; facility $63.84 vs $71.25), yet the typical provider gets more from BCBSIL (1.28× and 1.14×): the price levels match, but not provider by provider.
+
+What the table does not do:
+
+- **Compare "no modifier" prices directly.** That gives BCBSIL ÷ UMR = 0.38 for MRI brain, because BCBSIL's typical unmodified MRI price is the hospital read and UMR's is the global price. An earlier version of this section reported "BCBSIL imaging 11–18 % below UMR" for that reason; it was wrong.
+- **Rate the metabolic panel.** UMR publishes almost all of its 80053 prices under the undocumented place-of-service code `CSTM-00` (setting `other`, never paired), while BCBSIL prices it in two tiers ($10.56 office / lab, $3.50 facility). Only 6 NPIs overlap in office or facility, so those pairs are flagged `small_sample` and no ratio is reported.
+
+Setting `facility` is POS 19, 21, 22, 23, 24. BCBSIL publishes one identical price on 19, 22, 23 and 24 for both MRIs (Chicago median $163.86 across the two codes), so including ER (23) and ASC (24) changes nothing.
+
+Source: `SERVE.CROSS_PAYER`, `geography = 'chicago'`, test build of 2026-12-11 14:46 (`verify_serve.sql`: all checks PASS).
 
 ### 8.6 What changed between releases
 
@@ -495,26 +511,42 @@ Nov → Dec 2026: Choice Plus employer files grew from 770,480 to ≈ 776,400 ra
 
 | Page | For | Shows | Reads / writes |
 |---|---|---|---|
-| Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others"; save the comparison | `SERVE.SERVICE_BENCHMARK` → Cloud SQL `saved_comparison` |
-| Employee lookup | Employees | Chicago providers for a service by ZIP, rank vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
-| Data coverage | Both | Funnel from TB to rows, share comparable, conflicts, payer overlap | `SERVE.COVERAGE`, `SERVE.CROSS_PAYER` |
-| Mapping review | Analysts | Correct a provider's location; the update and its audit event commit together | Cloud SQL `provider_mapping`, `mapping_audit_event` |
+| Employer benchmark | Employers | p10–p90 per network for a service; "my network ÷ others" and rank; same-provider insurer comparison; save the comparison | `SERVE.SERVICE_BENCHMARK`, `SERVE.CROSS_PAYER` → Cloud SQL `saved_comparison` |
+| Employee lookup | Employees | Chicago providers for a service by ZIP, rank in the ZIP and vs the Chicago median, facility vs professional | `SERVE.PROVIDER_LOOKUP` |
+| Data coverage | Both | Share comparable, conflicts, Chicago providers, date mismatches, what changed between releases | `SERVE.COVERAGE`, `SERVE.RELEASE_CHANGE`, `SERVE.SERVE_BUILD` |
 
-Every page carries the scope caveat: *published negotiated rates from UMR and BCBSIL files only; not a patient's bill and not the whole Chicago market.*
+The mapping-correction demo (update + audit event in one transaction, then a new SCD2 version) runs in `psql` against Cloud SQL (`ops_sql/demo_transactions.sql`), not in the app.
+
+Every page carries the scope caveat: *published negotiated rates from UMR and BCBSIL files only; not a patient's bill and not the whole Chicago market.* Until NPPES locations are loaded, the Chicago filter is switched off and pages say they show national rates.
 
 Screenshots: `docs/figures/app_*.png` (TBD).
 
-### Claude over MCP (`mcp/`)
+### Claude over MCP (`mcp_server/`)
 
 | Tool | Answers |
 |---|---|
-| `list_services` | Which services and billing classes are available |
-| `benchmark_service(code, chicago_only)` | Percentiles per network for one service |
-| `lookup_provider_rates(code, zip_prefix)` | Lowest published rates near a ZIP |
-| `compare_payers(code)` | Shared-provider overlap and the BCBSIL ÷ UMR ratio |
-| `data_coverage()` | Comparable and conflicting shares |
+| `list_services()` | Which services and billing classes are available, and whether Chicago data is loaded |
+| `benchmark_service(code, chicago_only=True, billing_class=None)` | Percentiles per network for one service |
+| `lookup_provider_rates(code, zip_prefix, billing_class="professional", plan_name=None, limit=20)` | Lowest published rates at Chicago providers near a ZIP |
+| `compare_payers(code, chicago_only=True, billing_class=None)` | Shared-provider overlap and the BCBSIL ÷ UMR ratio |
+| `data_coverage()` | Comparable and conflicting shares per plan and release |
 
-The server connects as a read-only role limited to the `SERVE` schema, and every tool returns the scope caveat so Claude repeats it.
+The server connects as the read-only role `HP_SERVE_READER` (`warehouse/serve_role.sql`), which can only `SELECT` from `SERVE`. All five tools are marked read-only, run fixed parameterized SQL (`serving/queries.py`), validate every argument, and return the scope caveat with their rows so Claude repeats it. The folder is `mcp_server/`, not `mcp/`, so it cannot shadow the `mcp` SDK package.
+
+Connect it in Claude Desktop (Settings → Developer → Edit Config), using absolute paths:
+
+```json
+{
+  "mcpServers": {
+    "chicago-health-prices": {
+      "command": "/ABSOLUTE/PATH/chicago-health-price-benchmarking/.venv/bin/python",
+      "args": ["/ABSOLUTE/PATH/chicago-health-price-benchmarking/mcp_server/server.py"]
+    }
+  }
+}
+```
+
+The server reads Snowflake settings from the repo's `.env`, so no credentials go in this file.
 
 Example questions: *"For MRI brain in Chicago, is Choice Plus competitive with BCBSIL PPO?"* · *"Which providers in 60611 publish the lowest professional rate for a diagnostic colonoscopy?"*
 
@@ -585,13 +617,14 @@ Single-machine alternative for steps 3: `python -m ingest download --batch data/
    warehouse/verify.sql          25 checks in one result table
    warehouse/scd2_provider.sql   NPPES / reviewed mappings → DIM_PROVIDER versions
    warehouse/employer_query.sql  my plan vs other plans, per service
-   warehouse/build_serve.sql     SERVE layer, then warehouse/verify_serve.sql
+   warehouse/serve_role.sql      once, as ACCOUNTADMIN: SERVE schema for HP_TEAM + read-only role HP_SERVE_READER
+   warehouse/build_serve.sql     SERVE layer (re-run after every load), then warehouse/verify_serve.sql
 ```
 
 ```bash
-# 8. Serve
+# 8. Serve (set SNOWFLAKE_SERVE_ROLE=HP_SERVE_READER in .env)
 streamlit run app/app.py
-# MCP: add mcp/server.py to Claude Desktop (Settings → Developer → Edit Config)
+# MCP: add mcp_server/server.py to Claude Desktop (config in §9)
 ```
 
 Runbooks: [docs/ingest_runbook.md](docs/ingest_runbook.md), [docs/ops_sql_runbook.md](docs/ops_sql_runbook.md). Data dictionaries for every table: [docs/data_dictionary/](docs/data_dictionary/).
@@ -611,10 +644,12 @@ chicago-health-price-benchmarking/
 │                 manifest_to_tsv.py, tally_silver.py
 ├── ops_sql/      Cloud SQL: schema.sql (operational store), price_oltp_schema.sql +
 │                 load_price_oltp.sql (3NF price model), audited mapping updates
-├── warehouse/    Snowflake: ddl, load_release, verify, scd2_provider, employer_query, build_serve
+├── warehouse/    Snowflake: ddl, load_release, verify, scd2_provider, employer_query,
+│                 build_serve + verify_serve (SERVE layer), serve_role (read-only role)
 ├── eda/          EDA notebook, figures, findings.json
+├── serving/      read-only SERVE queries shared by the app and MCP server; saved comparisons
 ├── app/          Streamlit app
-├── mcp/          MCP server for Claude
+├── mcp_server/   MCP server for Claude
 ├── tests/        pytest with saved fixtures
 └── docs/         runbooks, data dictionaries, figures
 ```
