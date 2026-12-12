@@ -92,7 +92,7 @@ Built by `warehouse/build_serve.sql` from MART only (full rebuild with `CREATE O
 | global | same, office setting (`place_of_service`) |
 | unresolved | same, independent_lab / other setting: left out of every benchmark, counted in COVERAGE and SERVE_BUILD |
 
-A code is "split" when a loaded payer publishes 26 or TC rows for at least 10 % of its prices for that code (no hard-coded CPT list); stray 26/TC rows below that share keep their modifier tag but do not change how the rest of the code is tagged. Cross-payer pairs require the same billing class, price component and setting.
+A code is "split" when a loaded payer publishes 26 or TC rows for at least 10 % of its prices for that code (no hard-coded CPT list); stray 26/TC rows below that share keep their modifier tag but do not change how the rest of the code is tagged. Cross-payer pairs require the same billing class, price component and setting, and never use setting `other` (it mixes payer-specific codes such as UHC `CSTM-00`, whose price tier cannot be matched across payers).
 
 **Chicago:** a provider group is Chicago if any of its NPIs has a current `DIM_PROVIDER` version with `is_chicago = TRUE`; an NPI is Chicago if its own current version is. No Chicago rows exist until NPPES attributes are loaded (`scd2_provider.sql`); `SERVE_BUILD.chicago_available` tells the app and MCP server to fall back to national and say so.
 
@@ -132,7 +132,7 @@ A code is "split" when a loaded payer publishes 26 or TC rows for at least 10 % 
 
 ### CROSS_PAYER — one row per geography × service × billing class × price component × setting × (plan A, plan B) from two payers
 
-Matched-provider comparison: only NPIs that both plans price. Plan A is the payer whose `payer_code` sorts first (`bcbsil` before `uhc`), so `a_over_b` reads BCBSIL ÷ UMR.
+Matched-provider comparison: only NPIs that both plans price, with the same price component and setting; setting `other` is never paired. Plan A is the payer whose `payer_code` sorts first (`bcbsil` before `uhc`), so `a_over_b` reads BCBSIL ÷ UMR. `median_of_ratios` is the headline ratio.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -147,6 +147,7 @@ Matched-provider comparison: only NPIs that both plans price. Plan A is the paye
 | a_over_b | NUMBER | median_a ÷ median_b |
 | median_of_ratios | NUMBER | Median over shared NPIs of (price A ÷ price B) |
 | share_a_cheaper / share_b_cheaper / share_same_price | NUMBER | Shares of shared NPIs; sum to 1 |
+| small_sample | BOOLEAN | TRUE when shared_npis < 30: the ratio is anecdotal (app warns, MCP notes it) |
 | built_at | TIMESTAMP_NTZ | Build time |
 
 ### COVERAGE — one row per plan × release (all releases)

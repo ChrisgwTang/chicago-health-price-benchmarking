@@ -459,17 +459,33 @@ Medians over rate rows, all modifiers. More networks (Options PPO, Choice EPO, C
 
 ### 8.5 Across insurers, at the same providers
 
-BCBSIL PPO vs UMR Choice Plus on the **73,977 NPIs that are in both networks** (47 % of BCBSIL PPO's NPIs, mostly in Illinois). Global (no-modifier) prices:
+BCBSIL PPO vs UMR Choice Plus (`UHC-CHOICE-PLUS_P4`) at the **Chicago NPIs that both price a service, like for like**: same price component and same setting (§6). UMR marks the imaging components with modifiers (`26` = read, `TC` = scan); BCBSIL prices the same code by place of service (office = global, hospital = the read, because the hospital bills the scan). The ratio is the median over NPIs of BCBSIL ÷ UMR at the same NPI (`SERVE.CROSS_PAYER.median_of_ratios`); the medians are each insurer's median over those NPIs.
 
-| Service | NPIs compared | BCBSIL median | UMR median | BCBSIL ÷ UMR | BCBSIL cheaper at |
-|---|---|---|---|---|---|
-| MRI brain | 47,413 | $481.43 | $560.26 | **0.82** | 65 % |
-| MRI knee | 51,724 | $328.83 | $355.97 | **0.89** | 60 % |
-| Colonoscopy | 52,231 | $505.20 | $500.00 | 1.01 | 50 % |
-| Metabolic panel | 63,492 | $7.03 | $6.34 | **1.07** | 44 % |
-| Office visit | 73,287 | $83.47 | $94.23 | **0.94** | 59 % |
+| Service | Price component | Setting | Chicago NPIs | BCBSIL median | UMR median | BCBSIL ÷ UMR | BCBSIL cheaper at |
+|---|---|---|---|---|---|---|---|
+| MRI brain (70553) | global (read + scan) | office | 9,844 | $810.08 | $560.26 | **1.32** | 19 % |
+| MRI brain (70553) | professional component (read) | facility | 9,831 | $174.74 | $153.50 | **1.35** | 24 % |
+| MRI knee (73721) | global (read + scan) | office | 10,711 | $499.67 | $355.29 | **1.38** | 24 % |
+| MRI knee (73721) | professional component (read) | facility | 10,693 | $157.99 | $90.49 | **1.93** | 9 % |
+| Colonoscopy (45378) | global | office | 10,842 | $672.78 | $543.77 | **1.31** | 16 % |
+| Colonoscopy (45378) | global | facility | 10,841 | $337.63 | $310.18 | **1.16** | 27 % |
+| Office visit (99213) | global | office | 13,299 | $103.09 | $102.85 | **1.28** | 31 % |
+| Office visit (99213) | global | facility | 13,299 | $63.84 | $71.25 | **1.14** | 38 % |
+| Metabolic panel (80053) | global | – | 6 | – | – | not comparable | – |
 
-**No insurer is cheaper everywhere.** At the same providers, BCBSIL PPO's imaging is 11–18 % below UMR Choice Plus and office visits ≈ 6 % below; colonoscopy is at parity and the lab panel is ≈ 7 % higher. An employer comparing networks has to compare service by service, which is what this platform does.
+**At the same Chicago providers and like for like, BCBSIL PPO pays more than UMR Choice Plus for every service we can compare:** 1.3–1.4× for MRI as a whole service, 1.35× (brain) to 1.93× (knee) for the radiologist's read alone, 1.16–1.31× for a colonoscopy and 1.14–1.28× for an office visit. BCBSIL is cheaper at only 9–38 % of the shared providers. Ratios still vary widely by provider, so an employer has to compare service by service. Two details:
+
+- BCBSIL pays nearly the same for the read of a brain and a knee MRI ($175 vs $158), while UMR scales it with the study ($154 vs $90); that is why the knee read is the largest gap.
+- For 99213 the two insurers' medians are almost equal (office $103.09 vs $102.85; facility $63.84 vs $71.25), yet the typical provider gets more from BCBSIL (1.28× and 1.14×): the price levels match, but not provider by provider.
+
+What the table does not do:
+
+- **Compare "no modifier" prices directly.** That gives BCBSIL ÷ UMR = 0.38 for MRI brain, because BCBSIL's typical unmodified MRI price is the hospital read and UMR's is the global price. An earlier version of this section reported "BCBSIL imaging 11–18 % below UMR" for that reason; it was wrong.
+- **Rate the metabolic panel.** UMR publishes almost all of its 80053 prices under the undocumented place-of-service code `CSTM-00` (setting `other`, never paired), while BCBSIL prices it in two tiers ($10.56 office / lab, $3.50 facility). Only 6 NPIs overlap in office or facility, so those pairs are flagged `small_sample` and no ratio is reported.
+
+Setting `facility` is POS 19, 21, 22, 23, 24. BCBSIL publishes one identical price on 19, 22, 23 and 24 for both MRIs (Chicago median $163.86 across the two codes), so including ER (23) and ASC (24) changes nothing.
+
+Source: `SERVE.CROSS_PAYER`, `geography = 'chicago'`, test build of 2026-12-11 14:46 (`verify_serve.sql`: all checks PASS).
 
 ### 8.6 What changed between releases
 

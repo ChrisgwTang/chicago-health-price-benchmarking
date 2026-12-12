@@ -195,19 +195,23 @@ def employer_page() -> None:
     if cmp.empty:
         st.info(cmp_result.get("note") or "No cross-insurer pairs yet.")
     else:
-        top = cmp.iloc[0]
+        top = cmp.iloc[0]   # largest pair; small samples sort last
         st.markdown(
             f"At the **{int(top['shared_npis']):,} providers** that both price this service, "
-            f"**{top['network_a'] or top['plan_a_name']}** ({top['payer_a_name']}) has a median of "
-            f"**${top['median_a']:,.2f}** vs **${top['median_b']:,.2f}** for "
-            f"**{top['network_b'] or top['plan_b_name']}** ({top['payer_b_name']}): "
-            f"**{top['a_over_b']:.2f}×** (per-provider median ratio **{top['median_of_ratios']:.2f}×**), "
-            f"cheaper at **{top['share_a_cheaper'] * 100:.0f}%** of them. "
+            f"provider by provider **{top['network_a'] or top['plan_a_name']}** "
+            f"({top['payer_a_name']}) pays **{top['median_of_ratios']:.2f}×** what "
+            f"**{top['network_b'] or top['plan_b_name']}** ({top['payer_b_name']}) pays "
+            f"(median of per-provider ratios) and is cheaper at "
+            f"**{top['share_a_cheaper'] * 100:.0f}%** of them. Medians over those providers: "
+            f"${top['median_a']:,.2f} vs ${top['median_b']:,.2f} ({top['a_over_b']:.2f}×). "
             f"Like for like: {component_label(component).lower()}, {setting_label(setting).lower()}.")
+        if bool(top.get("small_sample")):
+            st.warning(queries.SMALL_SAMPLE_NOTE, icon=":material/warning:")
         st.dataframe(
             as_pct(cmp, ["share_of_a_shared", "share_a_cheaper", "share_b_cheaper", "share_same_price"])[
-                ["plan_a_name", "plan_b_name", "shared_npis", "share_of_a_shared", "median_a",
-                 "median_b", "a_over_b", "median_of_ratios", "share_a_cheaper", "share_b_cheaper"]],
+                ["plan_a_name", "plan_b_name", "shared_npis", "share_of_a_shared", "median_of_ratios",
+                 "median_a", "median_b", "a_over_b", "share_a_cheaper", "share_b_cheaper",
+                 "small_sample"]],
             hide_index=True, width="stretch",
             column_config={"median_a": MONEY, "median_b": MONEY, "share_of_a_shared": PCT,
                            "share_a_cheaper": PCT, "share_b_cheaper": PCT})

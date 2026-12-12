@@ -47,6 +47,8 @@ How to answer well:
 - "Is network X competitive?" -> benchmark_service (all networks) and compare_payers
   (same providers, two insurers). Prefer compare_payers for insurer-vs-insurer claims,
   because it only compares NPIs that both insurers price, and quote median_of_ratios.
+  Rows with small_sample = true (< 30 shared providers) are anecdotal, not findings.
+  Prices at setting 'other' are never compared across insurers.
 - For imaging (70553, 73721) report global (office) and professional_component (facility)
   separately. For office visits compare office with office and facility with facility.
 - "Cheapest providers near ZIP" -> lookup_provider_rates (defaults to global prices).
@@ -149,7 +151,8 @@ def compare_payers(code: str, chicago_only: bool = True, billing_class: str | No
         billing_class: "professional" or "institutional"; omit for both (never mixed).
         price_component: "global", "professional_component", "technical_component" or
             "facility_fee"; omit for all (each row is one component).
-        setting: "office", "facility", "independent_lab" or "other"; omit for all.
+        setting: "office", "facility" or "independent_lab"; omit for all. "other" is
+            never compared across insurers (returns no rows and a note).
     """
     return _call(queries.compare_payers, code, chicago_only=chicago_only,
                  billing_class=billing_class, price_component=price_component, setting=setting)

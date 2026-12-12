@@ -40,6 +40,13 @@ SETTINGS = {
     "other": "Other or unspecified place of service",
 }
 MAX_ROWS = 50
+MIN_SHARED_NPIS = 30   # CROSS_PAYER.small_sample = shared_npis below this (build_serve.sql)
+NOT_COMPARED_SETTINGS = ("other",)
+OTHER_SETTING_NOTE = ("Prices at 'other' places of service are not compared across insurers: the "
+                      "setting mixes payer-specific codes (e.g. UHC CSTM-00) whose price tier "
+                      "cannot be matched. Use office, facility or independent_lab.")
+SMALL_SAMPLE_NOTE = (f"Rows with small_sample = true have fewer than {MIN_SHARED_NPIS} shared "
+                     "providers; treat their ratios as anecdotal, not as a finding.")
 
 PRICE_DEFINITION = (
     "Fee-for-service, dollar-valued prices from the latest release of each plan; one price per "
@@ -176,14 +183,14 @@ SELECT geography, billing_code, service_label, billing_class, price_component, s
        payer_a_name, plan_a_name, network_a, payer_b_name, plan_b_name, network_b,
        shared_npis, npis_a, npis_b, share_of_a_shared,
        median_a, median_b, a_over_b, median_of_ratios,
-       share_a_cheaper, share_b_cheaper, share_same_price
+       share_a_cheaper, share_b_cheaper, share_same_price, small_sample
 FROM CROSS_PAYER
 WHERE billing_code = %(code)s
   AND geography = %(geography)s
   AND (%(billing_class)s IS NULL OR billing_class = %(billing_class)s)
   AND (%(price_component)s IS NULL OR price_component = %(price_component)s)
   AND (%(setting)s IS NULL OR setting = %(setting)s)
-ORDER BY billing_class, price_component, setting, shared_npis DESC
+ORDER BY billing_class, price_component, setting, small_sample, shared_npis DESC
 """
 
 SQL_COVERAGE = """
@@ -319,11 +326,16 @@ def compare_payers(db: Database, code: Any, chicago_only: bool = True,
     price_component = validate_component(price_component)
     setting = validate_setting(setting)
     geography, geo_note = resolve_geography(db, bool(chicago_only))
-    rows = db.query(SQL_COMPARE, {"code": code, "geography": geography,
-                                  "billing_class": billing_class,
-                                  "price_component": price_component, "setting": setting})
-    empty_note = None if rows else ("No plan pairs from two different payers price the same "
-                                    "providers with the same price component and setting.")
+    if setting in NOT_COMPARED_SETTINGS:
+        rows: list[dict[str, Any]] = []
+        empty_note = OTHER_SETTING_NOTE
+    else:
+        rows = db.query(SQL_COMPARE, {"code": code, "geography": geography,
+                                      "billing_class": billing_class,
+                                      "price_component": price_component, "setting": setting})
+        empty_note = None if rows else ("No plan pairs from two different payers price the same "
+                                        "providers with the same price component and setting.")
+    small_note = SMALL_SAMPLE_NOTE if any(r.get("small_sample") for r in rows) else None
     scope = {"service": SERVICES[code], "billing_code": code, "geography": geography,
              "billing_class": billing_class or "all", "price_component": price_component or "all",
              "setting": setting or "all", "price_definition": PRICE_DEFINITION,
@@ -331,8 +343,9 @@ def compare_payers(db: Database, code: Any, chicago_only: bool = True,
                        "component and setting. a_over_b is the plan A median / plan B median over "
                        "those NPIs; median_of_ratios is the median of each NPI's A/B ratio "
                        "(prefer it); share_a_cheaper is the share of shared NPIs where plan A's "
-                       "price is lower."}
-    return _result(rows, scope, _join_notes(geo_note, empty_note))
+                       "price is lower. Setting 'other' is never compared; small_sample marks "
+                       f"pairs with fewer than {MIN_SHARED_NPIS} shared NPIs."}
+    return _result(rows, scope, _join_notes(geo_note, empty_note, small_note))
 
 
 def data_coverage(db: Database) -> dict[str, Any]:

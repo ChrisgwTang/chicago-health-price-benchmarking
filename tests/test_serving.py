@@ -149,6 +149,39 @@ def test_compare_binds_component_and_setting():
     assert r["scope"]["setting"] == "facility"
 
 
+def test_other_setting_is_never_compared():
+    db = FakeDB()
+    n_calls = len(db.calls)
+    r = queries.compare_payers(db, "80053", setting="other")
+    assert r["rows"] == [] and r["note"].endswith(queries.OTHER_SETTING_NOTE)
+    assert not any("FROM CROSS_PAYER" in sql for sql, _ in db.calls[n_calls:])
+
+
+def test_small_sample_rows_get_a_note():
+    db = FakeDB(tables={"CROSS_PAYER": [
+        {"setting": "office", "shared_npis": 13299, "small_sample": False},
+        {"setting": "facility", "shared_npis": 6, "small_sample": True}]})
+    r = queries.compare_payers(db, "80053")
+    assert queries.SMALL_SAMPLE_NOTE in r["note"]
+    sql = db.calls[-1][0]
+    assert "small_sample" in sql and "small_sample, shared_npis DESC" in sql
+    r = queries.compare_payers(FakeDB(tables={"CROSS_PAYER": [{"small_sample": False}]}), "99213")
+    assert "note" not in r
+
+
+def test_cross_payer_sql_skips_other_and_flags_small_samples():
+    from pathlib import Path
+    repo = Path(__file__).resolve().parents[1]
+    build = " ".join((repo / "warehouse/build_serve.sql").read_text().split())
+    cross = build[build.index("CREATE OR REPLACE TABLE CROSS_PAYER"):
+                  build.index("CREATE OR REPLACE TABLE COVERAGE")]
+    assert "WHERE a.setting <> 'other'" in cross
+    assert "g.shared_npis < 30 AS small_sample" in cross
+    assert queries.MIN_SHARED_NPIS == 30
+    verify = " ".join((repo / "warehouse/verify_serve.sql").read_text().split())
+    assert "'X4'" in verify and "setting = 'other'" in verify and "'X5'" in verify
+
+
 def test_benchmark_ratio_never_mixes_components():
     rows = [
         {"plan_name": "A", "billing_class": "professional", "price_component": "global",

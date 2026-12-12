@@ -35,6 +35,9 @@
 --                                              counted in COVERAGE
 --   A code is "split" if any payer publishes 26/TC rows for at least 10 % of its
 --   prices for that code (data-driven, no hard-coded CPT list). Cross-payer pairs require the same component AND setting.
+--   setting = 'other' is never paired: it mixes payer-specific codes (UHC CSTM-00,
+--   UNSPECIFIED, ...) whose price tier cannot be matched across payers. Pairs with fewer
+--   than 30 shared NPIs are kept but flagged small_sample.
 -- Benchmark unit: one provider group (TIN + NPI set) per plan x service x class x
 --   component x setting; its price is the median over its POS rows in that setting.
 --   Counting groups, not fact rows, stops the POS explode (~8x) from weighting prices.
@@ -269,6 +272,7 @@ JOIN MART.DIM_SERVICE s ON s.service_sk = k.service_sk;
 -- 3. CROSS_PAYER: the same NPIs priced by two payers, same component AND setting
 --    (matched-provider, like-for-like comparison). Plan A is the payer that sorts
 --    first by payer_code ('bcbsil' < 'uhc'), so a_over_b reads "BCBSIL / UMR".
+--    setting 'other' is left out (see header); small_sample = fewer than 30 shared NPIs.
 --    MCP compare_payers, employer page.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE TABLE CROSS_PAYER COPY GRANTS AS
@@ -285,6 +289,7 @@ pairs AS (
     ON b.service_sk = a.service_sk AND b.billing_class = a.billing_class
    AND b.price_component = a.price_component AND b.setting = a.setting
    AND b.npi = a.npi AND a.payer_code < b.payer_code
+  WHERE a.setting <> 'other'
 ),
 geo AS (
   SELECT pairs.*, 'national' AS geography FROM pairs
@@ -328,6 +333,7 @@ SELECT g.geography, s.billing_code, s.service_label, g.billing_class,
        ROUND(g.a_cheaper / g.shared_npis, 4)  AS share_a_cheaper,
        ROUND(g.b_cheaper / g.shared_npis, 4)  AS share_b_cheaper,
        ROUND(g.same_price / g.shared_npis, 4) AS share_same_price,
+       g.shared_npis < 30                      AS small_sample,
        CURRENT_TIMESTAMP()::TIMESTAMP_NTZ AS built_at
 FROM agg g
 JOIN MART.DIM_SERVICE s ON s.service_sk = g.service_sk

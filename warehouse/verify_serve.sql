@@ -151,7 +151,10 @@ cp AS (
          COALESCE(COUNT_IF(shared_npis > npis_a OR shared_npis > npis_b OR npis_a IS NULL OR npis_b IS NULL), 0)
            AS bad_overlap,
          COALESCE(COUNT_IF(ABS(share_a_cheaper + share_b_cheaper + share_same_price - 1) > 0.001), 0) AS bad_shares,
-         COALESCE(COUNT_IF(payer_a_code >= payer_b_code), 0) AS bad_order
+         COALESCE(COUNT_IF(payer_a_code >= payer_b_code), 0) AS bad_order,
+         COALESCE(COUNT_IF(setting = 'other' OR price_component = 'unresolved'), 0) AS bad_setting,
+         COALESCE(COUNT_IF(small_sample IS DISTINCT FROM (shared_npis < 30)), 0) AS bad_small,
+         COALESCE(COUNT_IF(small_sample), 0) AS small_pairs
   FROM SERVE.CROSS_PAYER
 ),
 
@@ -233,6 +236,10 @@ checks AS (
                    IFF(bad_shares = 0, 'PASS', 'FAIL') FROM cp
   UNION ALL SELECT 'X3', 'CROSS_PAYER rows where plan A does not sort before plan B', '0', TO_VARCHAR(bad_order),
                    IFF(bad_order = 0, 'PASS', 'FAIL') FROM cp
+  UNION ALL SELECT 'X4', 'CROSS_PAYER rows on setting other or an unresolved component', '0',
+                   TO_VARCHAR(bad_setting), IFF(bad_setting = 0, 'PASS', 'FAIL') FROM cp
+  UNION ALL SELECT 'X5', 'CROSS_PAYER small_sample <> (shared_npis < 30)', '0',
+                   TO_VARCHAR(bad_small), IFF(bad_small = 0, 'PASS', 'FAIL') FROM cp
   UNION ALL SELECT 'C1', 'COVERAGE fact rows = MART fact rows', TO_VARCHAR(m.fact_rows), TO_VARCHAR(c.fact_rows),
                    IFF(m.fact_rows = c.fact_rows, 'PASS', 'FAIL') FROM mart m, cov c
   UNION ALL SELECT 'C2', 'COVERAGE comparable rows = MART comparable rows',
@@ -252,6 +259,8 @@ checks AS (
   UNION ALL SELECT 'K3', 'PROVIDER_LOOKUP rows / distinct Chicago NPIs', '',
                    TO_VARCHAR(n) || ' / ' || TO_VARCHAR(npis), 'INFO' FROM pl
   UNION ALL SELECT 'K4', 'CROSS_PAYER rows (0 until a second payer is loaded)', '', TO_VARCHAR(n), 'INFO' FROM cp
+  UNION ALL SELECT 'K4b', 'CROSS_PAYER rows flagged small_sample (< 30 shared NPIs)', '',
+                   TO_VARCHAR(small_pairs), 'INFO' FROM cp
   UNION ALL SELECT 'K5', 'RELEASE_CHANGE rows (0 until a plan has two releases)', '', TO_VARCHAR(n), 'INFO' FROM rc
   UNION ALL SELECT 'K6', 'Chicago data available to app / MCP', '',
                    TO_VARCHAR(chicago_available), 'INFO' FROM build
