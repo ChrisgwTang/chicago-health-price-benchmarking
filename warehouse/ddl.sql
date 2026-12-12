@@ -35,7 +35,7 @@ CREATE SCHEMA IF NOT EXISTS HEALTH_PRICE.MART;
 -- Truncated before each file load; provider_group_id is file-local.
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS HEALTH_PRICE.STAGING.STG_RATES (
-  provider_group_id       INTEGER,
+  provider_group_id       VARCHAR,   -- VARCHAR: parser writes 'inline-N' for inline groups
   billing_code            VARCHAR,
   billing_code_type       VARCHAR,
   negotiation_arrangement VARCHAR,
@@ -48,7 +48,7 @@ CREATE TABLE IF NOT EXISTS HEALTH_PRICE.STAGING.STG_RATES (
 );
 
 CREATE TABLE IF NOT EXISTS HEALTH_PRICE.STAGING.STG_PROVIDER_GROUPS (
-  provider_group_id INTEGER,
+  provider_group_id VARCHAR,         -- VARCHAR: parser writes 'inline-N' for inline groups
   tin_type          VARCHAR,
   tin               VARCHAR,         -- VARCHAR: EINs keep leading zeros
   npi               VARCHAR(10)

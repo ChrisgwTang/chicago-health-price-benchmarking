@@ -20,7 +20,7 @@ SET last_updated_on = '2026-11-01';        -- summary.json last_updated_on
 SET source_file_id  = 1;                   -- Cloud SQL source_file.source_file_id
 SET file_name       = '2026-11-01_UMR_Third-Party-Administrator_Choice-Plus_8_in-network-rates.json.gz';
 SET sha256          = 'bf6d4111aa1c5885b9c46955e390e6fa7c64afceb2e6152bd9845f58483e35cf';
-SET load_run_id     = (SELECT 'cp8-' || TO_VARCHAR(CURRENT_TIMESTAMP(), 'YYYYMMDD"T"HH24MISS'));
+SET load_run_id     = (SELECT $payer_code || '-' || $plan_name || '-' || TO_VARCHAR(CURRENT_TIMESTAMP(), 'YYYYMMDD"T"HH24MISS'));
 
 -- -----------------------------------------------------------------------------
 -- 1. Small dimensions
@@ -94,17 +94,19 @@ WHEN NOT MATCHED THEN INSERT (pos_code, is_custom)
 -- -----------------------------------------------------------------------------
 -- 3. Provider groups: file-local id -> hash(TIN + sorted NPIs)
 --    One file-local id can contain several TINs, so the map can be 1:many.
+--    TINs are normalised to digits only: BCBSIL writes EINs as '27-3338307',
+--    UHC as '273338307'. Without this the same group hashes differently per payer.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE TEMPORARY TABLE STAGING.TMP_GROUP_MAP AS
 SELECT provider_group_id,
        LOWER(tin_type) AS tin_type,
-       tin,
-       SHA2(LOWER(tin_type) || ':' || tin || '|' ||
+       REGEXP_REPLACE(tin, '[^0-9]', '') AS tin,
+       SHA2(LOWER(tin_type) || ':' || REGEXP_REPLACE(tin, '[^0-9]', '') || '|' ||
             LISTAGG(DISTINCT npi, ',') WITHIN GROUP (ORDER BY npi), 256) AS provider_group_sk,
        COUNT(DISTINCT npi) AS npi_count
 FROM STAGING.STG_PROVIDER_GROUPS
 WHERE npi IS NOT NULL
-GROUP BY provider_group_id, LOWER(tin_type), tin;
+GROUP BY provider_group_id, LOWER(tin_type), REGEXP_REPLACE(tin, '[^0-9]', '');
 
 MERGE INTO MART.DIM_PROVIDER_GROUP t
 USING (SELECT DISTINCT provider_group_sk, tin_type, tin, npi_count FROM STAGING.TMP_GROUP_MAP) s
@@ -117,7 +119,7 @@ USING (SELECT DISTINCT m.provider_group_sk, g.npi
        FROM STAGING.TMP_GROUP_MAP m
        JOIN STAGING.STG_PROVIDER_GROUPS g
          ON g.provider_group_id = m.provider_group_id
-        AND LOWER(g.tin_type) = m.tin_type AND g.tin = m.tin
+        AND LOWER(g.tin_type) = m.tin_type AND REGEXP_REPLACE(g.tin, '[^0-9]', '') = m.tin
        WHERE g.npi IS NOT NULL) s
 ON t.provider_group_sk = s.provider_group_sk AND t.npi = s.npi
 WHEN NOT MATCHED THEN INSERT (provider_group_sk, npi) VALUES (s.provider_group_sk, s.npi);
