@@ -29,6 +29,7 @@ service" differently — reversed a headline finding. Part 3 lists what is still
 | P9 | Filename date ≠ internal date | HCA / Children's: 2026-11-01 vs 2026-12-01; BCBSIL "2026-12" files dated 2026-11-02 | Keep both, flag `date_mismatch`; release = filename date | Done |
 | P10 | Non-dollar and conflicting rates | Percentage-of-charge rows; 61,475 grain rows (0.21 %) with two rates | `is_comparable = FALSE`; lowest kept, `has_rate_conflict = TRUE` | Done |
 | P11 | TIN formats differ by payer | BCBSIL `01-0636277` vs UHC `010636277` | Normalise TINs to digits before hashing | On `feature/snowflake-multi-payer`, not merged |
+| P12 | NPPES coverage gap for one payer | First NPPES pass took NPIs from `silver/uhc/*` only: 1,626,206 of 1,626,244 found, but the D1 coverage check showed BCBSIL NPIs only 48 % covered | Second pass on the 81,078 BCBSIL-only NPIs (81,043 found); `load_provider_attrs.sql` D1–D3 checks | Done: 1,707,249 of 1,707,284 current NPIs with attributes (99.998 %), 36,474 Chicago, 35 not found (31 deactivated, 4 malformed), 0 SCD2 violations (PR #8) |
 | A1 | **Insurers encode the price component differently** | UMR: modifiers `26` (read) / `TC` (scan); BCBSIL: no modifiers, price varies by place of service. Naive BCBSIL ÷ UMR for MRI = **0.38**; README said 0.82 | `price_component` + `setting` on every SERVE price; pair like with like | Fixed (develop_kevinz 5fdefe8) |
 | A2 | First fix attempt was circular | Classifying each NPI by the nearer UMR price: 84 % "read", ratio 1.28 | Rejected: it classifies with the price it is then compared to | Lesson |
 | A3 | Provider type cannot tell the component | BCBSIL's median is identical across NPPES provider types | Dead end; moved to place of service | Lesson |
@@ -46,10 +47,15 @@ service" differently — reversed a headline finding. Part 3 lists what is still
 
 ## Part 1 — Pipeline
 
-The pipeline anomalies (P1–P11) are documented with their numbers in README §6, and the
+The pipeline anomalies (P1–P12) are documented with their numbers in README §6, and the
 reconciliation that proves each hop in README §7 (bytes and sha256 → silver row counts →
 OLTP → staging → fact; second load inserts 0 rows). They are listed above so the deck has
 one table; no new analysis was needed for them.
+
+P12 was caught by a check, not by luck: `warehouse/load_provider_attrs.sql` D1 measures
+NPPES coverage of every bridged NPI, and the per-payer split exposed that the first pass had
+only read UMR's provider groups. Source: CMS NPPES Data Dissemination V.2, 2026-11-09;
+Chicago rule = IL and ZIP 606xx, plus 60707 / 60827 only when the city is CHICAGO.
 
 P11 matters for Part 2 only through provider-group keys. Cross-insurer pairing is done on
 NPI, so normalising TINs should not change the ratios much, but re-run Q12 after it is merged.
