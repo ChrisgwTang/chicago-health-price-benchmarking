@@ -24,7 +24,7 @@ Silver side: `rates.csv` re-read from the bucket (row count, exact decimal sum).
 
 | Column | Type | Meaning |
 |---|---|---|
-| source_file_id | integer | Cloud SQL `source_file.source_file_id` (= Snowflake `DIM_SOURCE_FILE.file_sk`) |
+| source_file_id | integer | Cloud SQL `source_file.source_file_id`. Equals Snowflake `DIM_SOURCE_FILE.file_sk` for Choice-Plus_8 Nov (1); BCBSIL PPO is 16 here vs 101 in Snowflake and UHC-CHOICE-PLUS_P4 is 47 vs 102 (README §7). File 50 (Choice-Plus_8 Dec) is in Cloud SQL only |
 | payer | text | `uhc` or `bcbsil` |
 | silver_folder | text | Silver folder of the file |
 | silver_rows / oltp_rows | integer | Rows in `rates.csv` / rows in `tic.negotiated_rate` |

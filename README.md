@@ -1,12 +1,3 @@
-<!--
-  BEFORE SUBMITTING (delete this comment when done)
-  [ ] Replace every "TBD" with the final number (tools/tally_silver.py, warehouse/verify.sql, verify_serve.sql)
-  [ ] Chicago-filtered findings (after NPPES) in §8
-  [ ] Commit warehouse/verify.sql, build_serve.sql, verify_serve.sql; app/ and mcp_server/ folders match §9 and §11
-  [ ] Add Streamlit / MCP screenshots to docs/figures/
-  [ ] No keys, passwords, tokens, account identifiers or connection strings anywhere in the repo
--->
-
 <div align="center">
 
 # Chicago Health Price Benchmarking
@@ -495,7 +486,7 @@ All 48 files finished (`status = complete`). UMR: 34 Dec-2026 employer / network
 
 | Payer | Plan (network) | Release | Fact rows |
 |---|---|---|---|
-| UMR | Choice-Plus_8 (Choice Plus) | 2026-11-01 | 29,219,983 |
+| UMR | Choice-Plus_8 (Choice Plus 8) | 2026-11-01 | 29,219,983 |
 | UMR | UHC-CHOICE-PLUS_P4 (Choice Plus) | 2026-12-01 | 48,516,479 |
 | BCBSIL | PPO-Participating-Provider-Options (BCBSIL PPO) | 2026-11-16 | 2,099,217 |
 | **Total** | | | **79,835,679** |

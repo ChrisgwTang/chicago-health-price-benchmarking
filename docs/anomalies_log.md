@@ -30,6 +30,8 @@ service" differently — reversed a headline finding. Part 3 lists what is still
 | P10 | Non-dollar and conflicting rates | Percentage-of-charge rows; 61,475 grain rows (0.21 %) with two rates | `is_comparable = FALSE`; lowest kept, `has_rate_conflict = TRUE` | Done |
 | P11 | TIN formats differ by payer | BCBSIL `01-0636277` vs UHC `010636277` | Normalise TINs to digits before hashing | Merged (PR #7); provider-group keys change on the next reload |
 | P12 | NPPES coverage gap for one payer | First NPPES pass took NPIs from `silver/uhc/*` only: 1,626,206 of 1,626,244 found, but the D1 coverage check showed BCBSIL NPIs only 48 % covered | Second pass on the 81,078 BCBSIL-only NPIs (81,043 found); `load_provider_attrs.sql` D1–D3 checks | Done: 1,707,249 of 1,707,284 current NPIs with attributes (99.998 %), 36,474 Chicago, 35 not found (31 deactivated, 4 malformed), 0 SCD2 violations (PR #8) |
+| P13 | Zero prices published as real rates | BCBSIL PPO publishes 198 comparable prices of exactly $0.00 (2–3 provider groups, all five codes); `verify.sql` INFO9 | Kept in MART as published (no silent cleaning); every SERVE benchmark requires `negotiated_rate > 0` | Done (PR #10) |
+| P14 | File keys diverge between the two stores | Snowflake loaded BCBSIL PPO and UHC-CHOICE-PLUS_P4 while Cloud SQL was stopped: `file_sk` 101 / 102 vs `source_file_id` 16 / 47 | Documented mapping (README §7, `docs/evidence/README.md`); Choice-Plus_8 Nov keeps 1 = 1; lineage still checked by sha256 (`verify.sql` J2) | Documented; align on the next reload |
 | A1 | **Insurers encode the price component differently** | UMR: modifiers `26` (read) / `TC` (scan); BCBSIL: no modifiers, price varies by place of service. Naive BCBSIL ÷ UMR for MRI = **0.38**; README said 0.82 | `price_component` + `setting` on every SERVE price; pair like with like | Fixed (develop_kevinz 5fdefe8) |
 | A2 | First fix attempt was circular | Classifying each NPI by the nearer UMR price: 84 % "read", ratio 1.28 | Rejected: it classifies with the price it is then compared to | Lesson |
 | A3 | Provider type cannot tell the component | BCBSIL's median is identical across NPPES provider types | Dead end; moved to place of service | Lesson |
@@ -47,7 +49,7 @@ service" differently — reversed a headline finding. Part 3 lists what is still
 
 ## Part 1 — Pipeline
 
-The pipeline anomalies (P1–P12) are documented with their numbers in README §6, and the
+The pipeline anomalies (P1–P14) are documented with their numbers in README §6, and the
 reconciliation that proves each hop in README §7 (bytes and sha256 → silver row counts →
 OLTP → staging → fact; second load inserts 0 rows). They are listed above so the deck has
 one table; no new analysis was needed for them.
