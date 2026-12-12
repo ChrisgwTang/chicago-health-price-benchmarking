@@ -793,18 +793,16 @@ chicago-health-price-benchmarking/
 
 ## 13. Team
 
-| Member | Owns | Presents |
-|---|---|---|
-| **Terry Hu** | Ingest and provenance: source inventory, access terms, landing, NPPES | Problem and data sources |
-| **Chaobo Bian** | Transform and warehouse: star schema, SCD2, re-runnable loads, reconciliation | Data model, queries and checks |
-| **Christopher Tang** | Operational store and pipeline: Cloud SQL OLTP, audit transactions, parallel parse fleet | Architecture, OLTP and the audit demo |
-| **Kevin Zhu** | Analysis and serving: EDA, Streamlit, MCP | Findings and demos |
+<div align="center">
 
-| Milestone | Points | Due |
+| Name | GitHub | LinkedIn |
 |---|---|---|
-| Proposal and data sources | 10 | Mon Oct 26, 2026 |
-| Week 8 check-in | 10 | Mon Nov 16, 2026 |
-| Final submission | 200 | Fri Dec 11, 2026, 11:59 PM CT |
+| **Chaobo Bian** | [@ChaoboB](https://github.com/ChaoboB) | – |
+| **Terry Hu** | [@jiacheng-terry-hu](https://github.com/jiacheng-terry-hu) | [LinkedIn](https://www.linkedin.com/in/jiacheng-terry-hu-811ba9320/) |
+| **Christopher Tang** | [@ChrisgwTang](https://github.com/ChrisgwTang) | [LinkedIn](https://www.linkedin.com/in/guowen-tang0309/) |
+| **Kevin Zhu** | [@Kev1nzzy](https://github.com/Kev1nzzy) | [LinkedIn](https://www.linkedin.com/in/kevin-zhu-32856b3a3) |
+
+</div>
 
 ---
 
