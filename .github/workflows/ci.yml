@@ -1,7 +1,10 @@
 # .github/workflows/ci.yml
 # CI for chicago-health-price-benchmarking
-#   - test:   install requirements, run pytest (DB tests auto-skip without OPS_TEST_PG_HOST)
-#   - docker: build the serving image (Streamlit + MCP) and run the test suite inside it
+#   - test:   install requirements, run pytest: parser / ingest / OLTP unit tests (DB tests
+#             auto-skip without OPS_TEST_PG_HOST), SERVE query layer, MCP tools, Ask Claude
+#             tool loop, and a headless smoke test of every Streamlit page (tests/test_app.py)
+#   - docker: build the serving image (Streamlit + MCP), run the test suite inside it, then
+#             start the app container and wait for Streamlit's health endpoint
 # No secrets are needed: tests use saved fixtures, the image never bakes in .env.
 name: CI
 
@@ -26,8 +29,8 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt
-      - name: Run tests
-        run: pytest -q
+      - name: Run tests (unit, SERVE queries, MCP tools, Streamlit pages)
+        run: pytest -q -rs
 
   docker:
     runs-on: ubuntu-latest
@@ -41,3 +44,15 @@ jobs:
       - name: Run tests inside the image
         if: hashFiles('Dockerfile') != ''
         run: docker run --rm chicago-health-prices:ci python -m pytest -q
+      - name: Start the app container and check Streamlit health
+        if: hashFiles('Dockerfile') != ''
+        run: |
+          docker run -d --name app -p 8501:8501 chicago-health-prices:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8501/_stcore/health; then echo " <- healthy after ${i} tries"; break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8501/_stcore/health | grep -q ok
+      - name: Container logs
+        if: always() && hashFiles('Dockerfile') != ''
+        run: docker logs app 2>&1 | tail -40 || true
