@@ -1,0 +1,75 @@
+{
+  "reporting_entity_name": "Fixture Payer",
+  "reporting_entity_type": "Third-Party Administrator",
+  "last_updated_on": "2026-11-01",
+  "version": "1.0.0",
+  "provider_references": [
+    {
+      "provider_group_id": 1,
+      "provider_groups": [
+        {"npi": [1000000001, 1000000002], "tin": {"type": "ein", "value": "111111111"}}
+      ]
+    },
+    {
+      "provider_group_id": 2,
+      "provider_groups": [
+        {"npi": [1000000003], "tin": {"type": "ein", "value": "222222222"}}
+      ]
+    }
+  ],
+  "in_network": [
+    {
+      "negotiation_arrangement": "ffs",
+      "name": "MRI brain w/o contrast",
+      "billing_code_type": "CPT",
+      "billing_code_type_version": "2026",
+      "billing_code": "70553",
+      "description": "MRI brain",
+      "negotiated_rates": [
+        {
+          "provider_references": [1, 2],
+          "negotiated_prices": [
+            {"negotiated_type": "negotiated", "negotiated_rate": 512.34, "expiration_date": "9999-12-31",
+             "service_code": ["11", "22"], "billing_class": "professional"},
+            {"negotiated_type": "negotiated", "negotiated_rate": 1450.0, "expiration_date": "9999-12-31",
+             "billing_class": "institutional"}
+          ]
+        }
+      ]
+    },
+    {
+      "negotiation_arrangement": "ffs",
+      "name": "Not a target code",
+      "billing_code_type": "CPT",
+      "billing_code_type_version": "2026",
+      "billing_code": "12345",
+      "description": "dropped",
+      "negotiated_rates": [
+        {
+          "provider_references": [2],
+          "negotiated_prices": [
+            {"negotiated_type": "negotiated", "negotiated_rate": 99.0, "expiration_date": "9999-12-31",
+             "billing_class": "professional"}
+          ]
+        }
+      ]
+    },
+    {
+      "negotiation_arrangement": "ffs",
+      "name": "Office visit est. pt",
+      "billing_code_type": "CPT",
+      "billing_code_type_version": "2026",
+      "billing_code": "99213",
+      "description": "office visit",
+      "negotiated_rates": [
+        {
+          "provider_references": [1],
+          "negotiated_prices": [
+            {"negotiated_type": "percentage", "negotiated_rate": 85.0, "expiration_date": "9999-12-31",
+             "service_code": ["11"], "billing_class": "professional", "billing_code_modifier": ["25"]}
+          ]
+        }
+      ]
+    }
+  ]
+}

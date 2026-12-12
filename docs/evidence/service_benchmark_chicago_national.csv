@@ -1,0 +1,101 @@
+GEOGRAPHY,PAYER_CODE,PLAN_NAME,NETWORK_NAME,BILLING_CODE,PRICE_COMPONENT,SETTING,PROVIDER_GROUPS,P10,MEDIAN,P90
+chicago,uhc,Choice-Plus_8,Choice Plus 8,45378,global,facility,2025,177.22,235.25,428.34
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,45378,global,facility,4329,286.99,337.63,337.63
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,45378,global,facility,4659,167.83,225.90,439.70
+national,uhc,Choice-Plus_8,Choice Plus 8,45378,global,facility,132477,144.81,198.50,340.12
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,45378,global,facility,14180,286.99,337.63,372.27
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,45378,global,facility,220704,144.45,192.60,326.64
+chicago,uhc,Choice-Plus_8,Choice Plus 8,45378,global,office,2031,308.04,413.50,777.23
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,45378,global,office,4330,298.70,672.78,672.78
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,45378,global,office,4672,289.92,397.78,781.75
+national,uhc,Choice-Plus_8,Choice Plus 8,45378,global,office,133964,263.76,359.08,601.91
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,45378,global,office,14180,571.86,672.78,802.82
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,45378,global,office,222512,254.97,339.96,577.13
+chicago,uhc,Choice-Plus_8,Choice Plus 8,70553,global,facility,2046,318.29,628.33,1047.47
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,global,facility,4716,309.32,405.02,956.30
+national,uhc,Choice-Plus_8,Choice Plus 8,70553,global,facility,135160,291.75,382.95,876.43
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,global,facility,223867,277.98,350.88,817.17
+chicago,uhc,Choice-Plus_8,Choice Plus 8,70553,global,office,2094,318.29,649.69,1095.61
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,70553,global,office,4378,688.57,810.08,810.08
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,global,office,4798,309.32,409.08,962.49
+national,uhc,Choice-Plus_8,Choice Plus 8,70553,global,office,141168,295.54,394.19,938.70
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,70553,global,office,14234,587.73,810.08,810.08
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,global,office,230450,278.60,352.68,817.17
+chicago,uhc,Choice-Plus_8,Choice Plus 8,70553,professional_component,facility,2046,99.41,123.31,253.91
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,70553,professional_component,facility,4377,148.53,174.74,243.37
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,professional_component,facility,4716,98.24,118.05,253.91
+national,uhc,Choice-Plus_8,Choice Plus 8,70553,professional_component,facility,135160,87.18,104.21,169.00
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,70553,professional_component,facility,14213,148.53,174.74,243.37
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,professional_component,facility,223867,85.40,103.07,161.85
+chicago,uhc,Choice-Plus_8,Choice Plus 8,70553,professional_component,office,2094,99.41,123.31,253.91
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,professional_component,office,4798,98.24,118.05,253.91
+national,uhc,Choice-Plus_8,Choice Plus 8,70553,professional_component,office,141168,87.75,104.21,175.70
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,professional_component,office,230450,85.62,103.38,164.09
+chicago,uhc,Choice-Plus_8,Choice Plus 8,70553,technical_component,facility,2046,218.88,457.03,831.75
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,technical_component,facility,4716,211.08,274.40,721.18
+national,uhc,Choice-Plus_8,Choice Plus 8,70553,technical_component,facility,135160,200.81,265.02,721.18
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,technical_component,facility,223867,190.01,240.68,666.06
+chicago,uhc,Choice-Plus_8,Choice Plus 8,70553,technical_component,office,2094,219.01,463.72,852.92
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,technical_component,office,4798,211.08,278.68,761.71
+national,uhc,Choice-Plus_8,Choice Plus 8,70553,technical_component,office,141167,201.42,274.81,761.33
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,70553,technical_component,office,230449,190.01,244.97,704.79
+chicago,uhc,Choice-Plus_8,Choice Plus 8,73721,global,facility,2046,199.53,371.51,613.37
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,global,facility,4716,194.00,253.54,583.70
+national,uhc,Choice-Plus_8,Choice Plus 8,73721,global,facility,135160,185.94,239.74,512.55
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,global,facility,223867,174.56,220.45,481.59
+chicago,uhc,Choice-Plus_8,Choice Plus 8,73721,global,office,2094,200.85,392.69,625.40
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,73721,global,office,5174,424.72,499.67,499.67
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,global,office,4798,194.00,255.66,593.45
+national,uhc,Choice-Plus_8,Choice Plus 8,73721,global,office,141168,185.94,244.93,520.15
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,73721,global,office,18467,424.72,499.67,499.67
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,global,office,230450,175.14,221.34,490.34
+chicago,uhc,Choice-Plus_8,Choice Plus 8,73721,professional_component,facility,2046,58.83,71.39,149.68
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,73721,professional_component,facility,5171,134.29,157.99,157.99
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,professional_component,facility,4716,57.91,69.85,149.68
+national,uhc,Choice-Plus_8,Choice Plus 8,73721,professional_component,facility,135160,51.16,61.08,99.50
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,73721,professional_component,facility,18451,134.29,157.99,157.99
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,professional_component,facility,223867,50.26,60.35,95.49
+chicago,uhc,Choice-Plus_8,Choice Plus 8,73721,professional_component,office,2094,58.89,71.39,149.68
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,professional_component,office,4798,57.91,69.94,149.68
+national,uhc,Choice-Plus_8,Choice Plus 8,73721,professional_component,office,141168,51.84,61.25,103.09
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,professional_component,office,230450,50.59,60.62,96.95
+chicago,uhc,Choice-Plus_8,Choice Plus 8,73721,technical_component,facility,2046,140.46,281.10,519.88
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,technical_component,facility,4716,136.09,177.33,471.28
+national,uhc,Choice-Plus_8,Choice Plus 8,73721,technical_component,facility,135160,129.33,170.65,431.08
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,technical_component,facility,223867,122.35,155.19,409.06
+chicago,uhc,Choice-Plus_8,Choice Plus 8,73721,technical_component,office,2094,140.66,281.10,522.76
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,technical_component,office,4798,136.09,179.44,481.47
+national,uhc,Choice-Plus_8,Choice Plus 8,73721,technical_component,office,141167,130.00,175.41,439.87
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,73721,technical_component,office,230449,122.35,158.24,409.06
+chicago,uhc,Choice-Plus_8,Choice Plus 8,80053,global,facility,3,5.17,6.79,10.61
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,80053,global,facility,9561,2.98,3.50,3.50
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,80053,global,facility,8,5.87,6.79,17.18
+national,uhc,Choice-Plus_8,Choice Plus 8,80053,global,facility,155,7.03,9.90,10.37
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,80053,global,facility,31026,2.98,3.50,3.50
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,80053,global,facility,282,6.34,9.90,26.15
+chicago,uhc,Choice-Plus_8,Choice Plus 8,80053,global,office,3,6.12,10.56,11.63
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,80053,global,office,9558,8.98,10.56,10.56
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,80053,global,office,8,7.79,10.56,10.96
+national,uhc,Choice-Plus_8,Choice Plus 8,80053,global,office,177,7.39,14.86,19.93
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,80053,global,office,31026,8.98,10.56,10.56
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,80053,global,office,302,7.39,10.56,19.93
+national,uhc,Choice-Plus_8,Choice Plus 8,80053,professional_component,facility,14,4.86,10.37,10.37
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,80053,professional_component,facility,16,4.76,10.37,10.37
+national,uhc,Choice-Plus_8,Choice Plus 8,80053,professional_component,office,36,1.40,7.20,12.00
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,80053,professional_component,office,36,1.40,8.79,22.88
+national,uhc,Choice-Plus_8,Choice Plus 8,80053,technical_component,facility,43,8.74,8.74,8.74
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,80053,technical_component,facility,46,8.74,8.74,8.74
+national,uhc,Choice-Plus_8,Choice Plus 8,80053,technical_component,office,71,8.74,8.74,20.45
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,80053,technical_component,office,69,8.74,8.74,20.45
+chicago,uhc,Choice-Plus_8,Choice Plus 8,99213,global,facility,1939,44.16,53.01,106.43
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,99213,global,facility,12272,54.26,63.84,63.84
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,99213,global,facility,4506,44.25,53.01,107.99
+national,uhc,Choice-Plus_8,Choice Plus 8,99213,global,facility,129601,37.70,47.47,79.60
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,99213,global,facility,38699,54.26,63.84,63.84
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,99213,global,facility,217195,38.37,48.03,80.73
+chicago,uhc,Choice-Plus_8,Choice Plus 8,99213,global,office,1939,62.28,76.52,152.37
+chicago,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,99213,global,office,12273,87.63,103.09,103.09
+chicago,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,99213,global,office,4506,62.91,76.52,155.57
+national,uhc,Choice-Plus_8,Choice Plus 8,99213,global,office,129563,54.06,68.54,115.75
+national,bcbsil,PPO-Participating-Provider-Options,BCBSIL PPO,99213,global,office,38707,87.63,103.09,103.09
+national,uhc,UHC-CHOICE-PLUS_P4,Choice Plus,99213,global,office,217179,54.86,69.39,116.05

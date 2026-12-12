@@ -1,0 +1,392 @@
+{
+ "source": "SERVE via MCP benchmark_service / compare_payers, Chicago, professional, global; build 2026-12-11T02:22:32",
+ "benchmark": [
+  {
+   "billing_code": "99213",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "facility",
+   "provider_groups": 1939,
+   "median": 53.01
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "facility",
+   "provider_groups": 4506,
+   "median": 53.01
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "facility",
+   "provider_groups": 12272,
+   "median": 63.84
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "independent_lab",
+   "provider_groups": 12273,
+   "median": 103.09
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "office",
+   "provider_groups": 1939,
+   "median": 76.52
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "office",
+   "provider_groups": 4506,
+   "median": 76.52
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "office",
+   "provider_groups": 12273,
+   "median": 103.09
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "other",
+   "provider_groups": 2135,
+   "median": 53.98
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "other",
+   "provider_groups": 5403,
+   "median": 57.0
+  },
+  {
+   "billing_code": "99213",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "other",
+   "provider_groups": 12280,
+   "median": 63.84
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "facility",
+   "provider_groups": 4659,
+   "median": 225.9
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "facility",
+   "provider_groups": 2025,
+   "median": 235.25
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "facility",
+   "provider_groups": 4329,
+   "median": 337.63
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "independent_lab",
+   "provider_groups": 4330,
+   "median": 672.78
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "office",
+   "provider_groups": 4672,
+   "median": 397.78
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "office",
+   "provider_groups": 2031,
+   "median": 413.5
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "office",
+   "provider_groups": 4330,
+   "median": 672.78
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "other",
+   "provider_groups": 4835,
+   "median": 230.57
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "other",
+   "provider_groups": 2128,
+   "median": 237.29
+  },
+  {
+   "billing_code": "45378",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "other",
+   "provider_groups": 4344,
+   "median": 337.63
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "facility",
+   "provider_groups": 9561,
+   "median": 3.5
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "facility",
+   "provider_groups": 3,
+   "median": 6.79
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "facility",
+   "provider_groups": 8,
+   "median": 6.79
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "independent_lab",
+   "provider_groups": 9558,
+   "median": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "office",
+   "provider_groups": 3,
+   "median": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "office",
+   "provider_groups": 8,
+   "median": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "office",
+   "provider_groups": 9558,
+   "median": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "PPO-Participating-Provider-Options",
+   "payer_code": "bcbsil",
+   "setting": "other",
+   "provider_groups": 9573,
+   "median": 3.5
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "UHC-CHOICE-PLUS_P4",
+   "payer_code": "uhc",
+   "setting": "other",
+   "provider_groups": 4836,
+   "median": 6.1
+  },
+  {
+   "billing_code": "80053",
+   "plan_name": "Choice-Plus_8",
+   "payer_code": "uhc",
+   "setting": "other",
+   "provider_groups": 2127,
+   "median": 6.69
+  }
+ ],
+ "cross_payer": [
+  {
+   "billing_code": "99213",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "facility",
+   "shared_npis": 13299,
+   "median_of_ratios": 1.144,
+   "share_a_cheaper": 0.377
+  },
+  {
+   "billing_code": "99213",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "facility",
+   "shared_npis": 6646,
+   "median_of_ratios": 1.167,
+   "share_a_cheaper": 0.3452
+  },
+  {
+   "billing_code": "99213",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "office",
+   "shared_npis": 13299,
+   "median_of_ratios": 1.28,
+   "share_a_cheaper": 0.3141
+  },
+  {
+   "billing_code": "99213",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "office",
+   "shared_npis": 6646,
+   "median_of_ratios": 1.281,
+   "share_a_cheaper": 0.2913
+  },
+  {
+   "billing_code": "99213",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "other",
+   "shared_npis": 15471,
+   "median_of_ratios": 1.052,
+   "share_a_cheaper": 0.4662
+  },
+  {
+   "billing_code": "99213",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "other",
+   "shared_npis": 6963,
+   "median_of_ratios": 1.141,
+   "share_a_cheaper": 0.3671
+  },
+  {
+   "billing_code": "45378",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "facility",
+   "shared_npis": 10841,
+   "median_of_ratios": 1.163,
+   "share_a_cheaper": 0.27
+  },
+  {
+   "billing_code": "45378",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "facility",
+   "shared_npis": 5256,
+   "median_of_ratios": 1.163,
+   "share_a_cheaper": 0.2466
+  },
+  {
+   "billing_code": "45378",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "office",
+   "shared_npis": 10842,
+   "median_of_ratios": 1.308,
+   "share_a_cheaper": 0.159
+  },
+  {
+   "billing_code": "45378",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "office",
+   "shared_npis": 5256,
+   "median_of_ratios": 1.326,
+   "share_a_cheaper": 0.1769
+  },
+  {
+   "billing_code": "45378",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "other",
+   "shared_npis": 10889,
+   "median_of_ratios": 1.245,
+   "share_a_cheaper": 0.2483
+  },
+  {
+   "billing_code": "45378",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "other",
+   "shared_npis": 5319,
+   "median_of_ratios": 1.241,
+   "share_a_cheaper": 0.2369
+  },
+  {
+   "billing_code": "80053",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "facility",
+   "shared_npis": 6,
+   "median_of_ratios": 0.515,
+   "share_a_cheaper": 1.0
+  },
+  {
+   "billing_code": "80053",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "facility",
+   "shared_npis": 1,
+   "median_of_ratios": 0.303,
+   "share_a_cheaper": 1.0
+  },
+  {
+   "billing_code": "80053",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "office",
+   "shared_npis": 6,
+   "median_of_ratios": 1.0,
+   "share_a_cheaper": 0.1667
+  },
+  {
+   "billing_code": "80053",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "office",
+   "shared_npis": 1,
+   "median_of_ratios": 0.887,
+   "share_a_cheaper": 1.0
+  },
+  {
+   "billing_code": "80053",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "setting": "other",
+   "shared_npis": 13602,
+   "median_of_ratios": 0.583,
+   "share_a_cheaper": 0.9674
+  },
+  {
+   "billing_code": "80053",
+   "plan_b_name": "Choice-Plus_8",
+   "setting": "other",
+   "shared_npis": 6628,
+   "median_of_ratios": 0.552,
+   "share_a_cheaper": 0.9611
+  }
+ ],
+ "caveat": "Published negotiated rates from UMR and BCBSIL Transparency in Coverage files only; not a patient's bill and not the whole Chicago market."
+}

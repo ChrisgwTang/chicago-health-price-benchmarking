@@ -1,0 +1,36 @@
+id,check_name,expected,actual,status
+A1,rates.csv rows = summary.json rows_kept,489566,489566,PASS
+A2,rows for 45378 = summary.json,60922,60922,PASS
+A3,rows for 70553 = summary.json,174597,174597,PASS
+A4,rows for 73721 = summary.json,174596,174596,PASS
+A5,rows for 80053 = summary.json,21129,21129,PASS
+A6,rows for 99213 = summary.json,58322,58322,PASS
+B1,duplicate rate_nk in FACT_NEGOTIATED_RATE,0,0,PASS
+B2,duplicate provider_group_sk in DIM_PROVIDER_GROUP,0,0,PASS
+B3,"duplicate (provider_group_sk, npi) in BRIDGE",0,0,PASS
+C1,fact rows with no DIM_SERVICE,0,0,PASS
+C2,fact rows with no DIM_PROVIDER_GROUP,0,0,PASS
+C3,fact rows with no DIM_PLACE_OF_SERVICE,0,0,PASS
+C4,fact rows with no DIM_PLAN,0,0,PASS
+C5,fact rows with no DIM_RELEASE,0,0,PASS
+C6,fact rows with no DIM_SOURCE_FILE,0,0,PASS
+D1,bridge NPIs with no current DIM_PROVIDER version,0,0,PASS
+D2,NPIs without exactly one current version (SCD2),0,0,PASS
+E1,provider groups with npi_count <> bridge rows,0,0,PASS
+F1,dollar-valued rows not marked comparable,0,0,PASS
+F2,percentage / other rows marked comparable,0,0,PASS
+G1,service x class: lowest price differs silver vs gold,0,0,PASS
+H1,load runs that inserted this file's rows,1,1,PASS
+I1,comparable prices < 0 (negative = corrupt load),0,0,PASS
+J1,filename date <> internal last_updated_on,0,0,PASS
+J2,sha256 prefix = download log,1,1,PASS
+INFO1,"fact rows, whole warehouse",,79835679,INFO
+INFO2,plans x releases loaded,,3,INFO
+INFO3,"fact rows, this file",,29219983,INFO
+INFO4,source rows collapsed into them (after POS explode + TIN split),,29381335,INFO
+INFO5,"grain rows published with conflicting rates (lowest kept), this file",,61475,INFO
+INFO6,"not-comparable rows, this file",,5,INFO
+INFO7,distinct NPIs in the bridge,,1686935,INFO
+INFO8,current Chicago NPIs (DIM_PROVIDER),,36474,INFO
+INFO9,comparable $0.00 prices as published (SERVE excludes: negotiated_rate > 0),,198,INFO
+TOTAL,checks passed,25,25,PASS

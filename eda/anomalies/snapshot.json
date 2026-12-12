@@ -1,0 +1,1644 @@
+{
+ "about": "Results of the Snowsight queries behind docs/anomalies_log.md, saved so the figures rebuild without Snowflake. Query ids (Q1...) match eda/anomalies/queries.sql. Releases: latest per plan (Dec 2026); plans UHC-CHOICE-PLUS_P4 (UMR Choice Plus) and PPO-Participating-Provider-Options (BCBSIL PPO); professional claims, is_comparable, unless a query says otherwise. Collected 2026-12-11.",
+ "Q1_mri_modifier_mix_national": [
+  {
+   "payer_code": "bcbsil",
+   "billing_class": "institutional",
+   "modifier_set": "",
+   "groups": 146,
+   "p10": 292.12,
+   "median": 428.45,
+   "p90": 5205.03
+  },
+  {
+   "payer_code": "bcbsil",
+   "billing_class": "professional",
+   "modifier_set": "",
+   "groups": 14415,
+   "p10": 148.53,
+   "median": 179.98,
+   "p90": 810.08
+  },
+  {
+   "payer_code": "uhc",
+   "billing_class": "institutional",
+   "modifier_set": "",
+   "groups": 14,
+   "p10": 343.67,
+   "median": 601.77,
+   "p90": 1617.23
+  },
+  {
+   "payer_code": "uhc",
+   "billing_class": "professional",
+   "modifier_set": "",
+   "groups": 237796,
+   "p10": 278.0421,
+   "median": 352.11,
+   "p90": 817.17
+  },
+  {
+   "payer_code": "uhc",
+   "billing_class": "professional",
+   "modifier_set": "26",
+   "groups": 230463,
+   "p10": 85.3389,
+   "median": 103.07,
+   "p90": 161.6379
+  },
+  {
+   "payer_code": "uhc",
+   "billing_class": "professional",
+   "modifier_set": "27",
+   "groups": 1,
+   "p10": 2909.0,
+   "median": 2909.0,
+   "p90": 2909.0
+  },
+  {
+   "payer_code": "uhc",
+   "billing_class": "professional",
+   "modifier_set": "TC",
+   "groups": 230509,
+   "p10": 190.01,
+   "median": 240.68,
+   "p90": 666.4561
+  },
+  {
+   "payer_code": "uhc",
+   "billing_class": "professional",
+   "modifier_set": "U1",
+   "groups": 11,
+   "p10": 701.51,
+   "median": 701.51,
+   "p90": 701.51
+  }
+ ],
+ "Q2_naive_chicago_mri_vs_umr_modifier": [
+  {
+   "umr_modifier": "",
+   "chicago_npis": 9863,
+   "bcbsil_median": 180.86,
+   "umr_median": 560.26,
+   "bcbsil_over_umr": 0.384
+  },
+  {
+   "umr_modifier": "26",
+   "chicago_npis": 9844,
+   "bcbsil_median": 180.86,
+   "umr_median": 153.5,
+   "bcbsil_over_umr": 1.3927
+  },
+  {
+   "umr_modifier": "TC",
+   "chicago_npis": 9844,
+   "bcbsil_median": 180.86,
+   "umr_median": 401.185,
+   "bcbsil_over_umr": 0.5418
+  }
+ ],
+ "old_readme_claim_national": {
+  "service": "70553",
+  "npis": 47413,
+  "bcbsil_median": 481.43,
+  "umr_median": 560.26,
+  "bcbsil_over_umr": 0.82,
+  "bcbsil_cheaper_at": 0.65,
+  "source": "README \u00a78.5 before the fix (no-modifier prices, all places of service)"
+ },
+ "Q3_nearest_component_per_npi": [
+  {
+   "bcbsil_type": "looks_like_26",
+   "npis": 8303,
+   "bcbsil_median": 174.74,
+   "over_umr_26": 1.2799,
+   "over_umr_global": 0.3476
+  },
+  {
+   "bcbsil_type": "looks_like_global",
+   "npis": 1541,
+   "bcbsil_median": 280.88,
+   "over_umr_26": 2.6463,
+   "over_umr_global": 0.7024
+  }
+ ],
+ "Q4_mri_by_provider_type": [
+  {
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "entity_type": "individual",
+   "provider_type": "other",
+   "npis": 11684,
+   "median_rate": 271.58
+  },
+  {
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "entity_type": "individual",
+   "provider_type": "radiologist",
+   "npis": 460,
+   "median_rate": 271.58
+  },
+  {
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "entity_type": "organization",
+   "provider_type": "imaging_center",
+   "npis": 64,
+   "median_rate": 243.37
+  },
+  {
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "entity_type": "organization",
+   "provider_type": "other",
+   "npis": 2269,
+   "median_rate": 174.74
+  },
+  {
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "entity_type": "organization",
+   "provider_type": "radiologist",
+   "npis": 47,
+   "median_rate": 174.74
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "entity_type": "individual",
+   "provider_type": "other",
+   "npis": 14937,
+   "median_rate": 502.65
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "entity_type": "individual",
+   "provider_type": "radiologist",
+   "npis": 471,
+   "median_rate": 680.5
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "entity_type": "organization",
+   "provider_type": "imaging_center",
+   "npis": 4,
+   "median_rate": 418.07
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "entity_type": "organization",
+   "provider_type": "other",
+   "npis": 1183,
+   "median_rate": 392.26
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "entity_type": "organization",
+   "provider_type": "radiologist",
+   "npis": 22,
+   "median_rate": 502.65
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "26",
+   "entity_type": "individual",
+   "provider_type": "other",
+   "npis": 14909,
+   "median_rate": 153.5
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "26",
+   "entity_type": "individual",
+   "provider_type": "radiologist",
+   "npis": 468,
+   "median_rate": 189.7
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "26",
+   "entity_type": "organization",
+   "provider_type": "imaging_center",
+   "npis": 4,
+   "median_rate": 117.91
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "26",
+   "entity_type": "organization",
+   "provider_type": "other",
+   "npis": 1175,
+   "median_rate": 118.05
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "26",
+   "entity_type": "organization",
+   "provider_type": "radiologist",
+   "npis": 17,
+   "median_rate": 122.8
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "TC",
+   "entity_type": "individual",
+   "provider_type": "other",
+   "npis": 14909,
+   "median_rate": 343.01
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "TC",
+   "entity_type": "individual",
+   "provider_type": "radiologist",
+   "npis": 468,
+   "median_rate": 464.37
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "TC",
+   "entity_type": "organization",
+   "provider_type": "imaging_center",
+   "npis": 4,
+   "median_rate": 293.2
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "TC",
+   "entity_type": "organization",
+   "provider_type": "other",
+   "npis": 1175,
+   "median_rate": 264.41
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "TC",
+   "entity_type": "organization",
+   "provider_type": "radiologist",
+   "npis": 17,
+   "median_rate": 343.01
+  }
+ ],
+ "Q5_mri_by_setting": [
+  {
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "hospital",
+   "npis": 14524,
+   "fact_rows": 48404,
+   "median_rate": 174.74
+  },
+  {
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "office",
+   "npis": 14524,
+   "fact_rows": 24230,
+   "median_rate": 810.08
+  },
+  {
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "other",
+   "npis": 14524,
+   "fact_rows": 363170,
+   "median_rate": 243.37
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "hospital",
+   "npis": 16488,
+   "fact_rows": 70689,
+   "median_rate": 502.65
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "office",
+   "npis": 16573,
+   "fact_rows": 23755,
+   "median_rate": 502.65
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "other",
+   "npis": 16533,
+   "fact_rows": 542007,
+   "median_rate": 502.65
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "26",
+   "setting": "hospital",
+   "npis": 16488,
+   "fact_rows": 70689,
+   "median_rate": 152.51
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "26",
+   "setting": "office",
+   "npis": 16573,
+   "fact_rows": 23755,
+   "median_rate": 152.51
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "26",
+   "setting": "other",
+   "npis": 16488,
+   "fact_rows": 541867,
+   "median_rate": 152.51
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "TC",
+   "setting": "hospital",
+   "npis": 16488,
+   "fact_rows": 70689,
+   "median_rate": 343.01
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "TC",
+   "setting": "office",
+   "npis": 16573,
+   "fact_rows": 23755,
+   "median_rate": 343.01
+  },
+  {
+   "payer_code": "uhc",
+   "modifier_set": "TC",
+   "setting": "other",
+   "npis": 16488,
+   "fact_rows": 541867,
+   "median_rate": 343.01
+  }
+ ],
+ "Q6_mri_paired_by_basis": [
+  {
+   "basis": "global",
+   "chicago_npis": 9863,
+   "bcbsil_median": 810.08,
+   "umr_median": 560.26,
+   "bcbsil_over_umr": 1.3231,
+   "ratio_p25": 1.031,
+   "ratio_p75": 1.9583
+  },
+  {
+   "basis": "read_fee",
+   "chicago_npis": 9844,
+   "bcbsil_median": 174.74,
+   "umr_median": 153.5,
+   "bcbsil_over_umr": 1.3454,
+   "ratio_p25": 1.038,
+   "ratio_p75": 1.6321
+  }
+ ],
+ "Q7_visit_lab_by_setting": [
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "hospital",
+   "npis": 27412,
+   "fact_rows": 87642,
+   "p10": 2.98,
+   "median_rate": 3.5,
+   "p90": 4.5
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "independent_lab",
+   "npis": 27412,
+   "fact_rows": 43826,
+   "p10": 8.98,
+   "median_rate": 10.56,
+   "p90": 16.48
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "office",
+   "npis": 27412,
+   "fact_rows": 43826,
+   "p10": 8.98,
+   "median_rate": 10.56,
+   "p90": 16.48
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "other",
+   "npis": 27412,
+   "fact_rows": 613514,
+   "p10": 3.5,
+   "median_rate": 3.5,
+   "p90": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "hospital",
+   "npis": 15,
+   "fact_rows": 45,
+   "p10": 4.77,
+   "median_rate": 6.79,
+   "p90": 11.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "office",
+   "npis": 15,
+   "fact_rows": 15,
+   "p10": 6.598,
+   "median_rate": 10.56,
+   "p90": 11.9
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "other",
+   "npis": 16608,
+   "fact_rows": 24199,
+   "p10": 4.44,
+   "median_rate": 6.34,
+   "p90": 8.98
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "modifier_set": "QW",
+   "setting": "other",
+   "npis": 12,
+   "fact_rows": 13,
+   "p10": 12.67,
+   "median_rate": 12.67,
+   "p90": 12.67
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "hospital",
+   "npis": 34062,
+   "fact_rows": 107926,
+   "p10": 54.26,
+   "median_rate": 63.84,
+   "p90": 115.63
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "independent_lab",
+   "npis": 34062,
+   "fact_rows": 53878,
+   "p10": 87.63,
+   "median_rate": 103.09,
+   "p90": 175.1
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "office",
+   "npis": 34062,
+   "fact_rows": 53878,
+   "p10": 87.63,
+   "median_rate": 103.09,
+   "p90": 175.1
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "modifier_set": "",
+   "setting": "other",
+   "npis": 34062,
+   "fact_rows": 755142,
+   "p10": 54.31,
+   "median_rate": 63.84,
+   "p90": 127.68
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "hospital",
+   "npis": 15151,
+   "fact_rows": 64152,
+   "p10": 44.64,
+   "median_rate": 71.25,
+   "p90": 127.3
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "office",
+   "npis": 15151,
+   "fact_rows": 21384,
+   "p10": 64.44,
+   "median_rate": 102.85,
+   "p90": 183.77
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "modifier_set": "",
+   "setting": "other",
+   "npis": 17644,
+   "fact_rows": 495878,
+   "p10": 44.99,
+   "median_rate": 77.36,
+   "p90": 138.55
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "modifier_set": "GT",
+   "setting": "other",
+   "npis": 233,
+   "fact_rows": 293,
+   "p10": 61.43,
+   "median_rate": 61.43,
+   "p90": 97.5
+  }
+ ],
+ "Q8_other_pos_codes_top": [
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "pos_code": "20",
+   "pos_name": "Urgent care facility",
+   "is_custom": false,
+   "npis": 27412,
+   "fact_rows": 43826,
+   "median_rate": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "pos_code": "50",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 27412,
+   "fact_rows": 43826,
+   "median_rate": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "pos_code": "17",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 27412,
+   "fact_rows": 43826,
+   "median_rate": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "pos_code": "72",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 27412,
+   "fact_rows": 43826,
+   "median_rate": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "pos_code": "08",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 27412,
+   "fact_rows": 43821,
+   "median_rate": 3.5
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "pos_code": "66",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 27412,
+   "fact_rows": 43821,
+   "median_rate": 3.5
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "pos_code": "06",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 27412,
+   "fact_rows": 43821,
+   "median_rate": 3.5
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "pos_code": "05",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 27412,
+   "fact_rows": 43821,
+   "median_rate": 3.5
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "pos_code": "CSTM-00",
+   "pos_name": "UHC custom code (meaning not documented in file)",
+   "is_custom": true,
+   "npis": 16601,
+   "fact_rows": 23854,
+   "median_rate": 6.34
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "pos_code": "52",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 15,
+   "fact_rows": 15,
+   "median_rate": 6.79
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "pos_code": "65",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 15,
+   "fact_rows": 15,
+   "median_rate": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "pos_code": "51",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 15,
+   "fact_rows": 15,
+   "median_rate": 6.79
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "pos_code": "57",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 15,
+   "fact_rows": 15,
+   "median_rate": 10.56
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "pos_code": "57",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 34062,
+   "fact_rows": 53963,
+   "median_rate": 63.84
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "pos_code": "23",
+   "pos_name": "Emergency room, hospital",
+   "is_custom": false,
+   "npis": 34062,
+   "fact_rows": 53963,
+   "median_rate": 63.84
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "pos_code": "24",
+   "pos_name": "Ambulatory surgical center",
+   "is_custom": false,
+   "npis": 34062,
+   "fact_rows": 53963,
+   "median_rate": 63.84
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "pos_code": "07",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 15151,
+   "fact_rows": 21384,
+   "median_rate": 71.25
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "pos_code": "01",
+   "pos_name": null,
+   "is_custom": false,
+   "npis": 15151,
+   "fact_rows": 21384,
+   "median_rate": 102.85
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "pos_code": "23",
+   "pos_name": "Emergency room, hospital",
+   "is_custom": false,
+   "npis": 15151,
+   "fact_rows": 21384,
+   "median_rate": 71.25
+  }
+ ],
+ "Q9_visit_paired_by_setting": [
+  {
+   "setting": "hospital",
+   "chicago_npis": 13299,
+   "bcbsil_median": 63.84,
+   "umr_median": 71.25,
+   "bcbsil_over_umr": 1.144,
+   "ratio_p25": 0.8518,
+   "ratio_p75": 1.3319
+  },
+  {
+   "setting": "office",
+   "chicago_npis": 13299,
+   "bcbsil_median": 103.09,
+   "umr_median": 102.85,
+   "bcbsil_over_umr": 1.2798,
+   "ratio_p25": 0.9528,
+   "ratio_p75": 1.4472
+  }
+ ],
+ "Q10_serve_other_pairs_before_fix": {
+  "source": "eda/figures/setting_split_snapshot.json on develop_kevinz (SERVE build 2026-12-11 02:22), plan B UHC-CHOICE-PLUS_P4",
+  "rows": [
+   {
+    "billing_code": "80053",
+    "setting": "other",
+    "shared_npis": 13602,
+    "median_of_ratios": 0.583,
+    "share_a_cheaper": 0.9674
+   },
+   {
+    "billing_code": "99213",
+    "setting": "other",
+    "shared_npis": 15471,
+    "median_of_ratios": 1.052,
+    "share_a_cheaper": 0.4662
+   },
+   {
+    "billing_code": "45378",
+    "setting": "other",
+    "shared_npis": 10889,
+    "median_of_ratios": 1.245,
+    "share_a_cheaper": 0.2483
+   }
+  ]
+ },
+ "Q11_bcbsil_mri_facility_pos": [
+  {
+   "pos_code": "11",
+   "chicago_npis": 18174,
+   "fact_rows": 51715,
+   "p10": 428.48,
+   "median_rate": 578.24,
+   "p90": 818.44
+  },
+  {
+   "pos_code": "19",
+   "chicago_npis": 18174,
+   "fact_rows": 51658,
+   "p10": 148.53,
+   "median_rate": 163.86,
+   "p90": 275.26
+  },
+  {
+   "pos_code": "22",
+   "chicago_npis": 18174,
+   "fact_rows": 51658,
+   "p10": 148.53,
+   "median_rate": 163.86,
+   "p90": 275.26
+  },
+  {
+   "pos_code": "23",
+   "chicago_npis": 18174,
+   "fact_rows": 51658,
+   "p10": 148.53,
+   "median_rate": 163.86,
+   "p90": 275.26
+  },
+  {
+   "pos_code": "24",
+   "chicago_npis": 18174,
+   "fact_rows": 51658,
+   "p10": 148.53,
+   "median_rate": 163.86,
+   "p90": 275.26
+  }
+ ],
+ "Q12_cross_payer_test_build": [
+  {
+   "billing_code": "45378",
+   "service_label": "Colonoscopy, diagnostic",
+   "billing_class": "professional",
+   "price_component": "global",
+   "setting": "facility",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 10841,
+   "bcbsil_median": 337.63,
+   "umr_median": 310.18,
+   "median_of_ratios": 1.163,
+   "a_over_b": 1.089,
+   "share_a_cheaper": 0.27,
+   "small_sample": false
+  },
+  {
+   "billing_code": "45378",
+   "service_label": "Colonoscopy, diagnostic",
+   "billing_class": "professional",
+   "price_component": "global",
+   "setting": "office",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 10842,
+   "bcbsil_median": 672.78,
+   "umr_median": 543.77,
+   "median_of_ratios": 1.308,
+   "a_over_b": 1.237,
+   "share_a_cheaper": 0.159,
+   "small_sample": false
+  },
+  {
+   "billing_code": "70553",
+   "service_label": "MRI brain without then with contrast",
+   "billing_class": "professional",
+   "price_component": "global",
+   "setting": "office",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 9844,
+   "bcbsil_median": 810.08,
+   "umr_median": 560.26,
+   "median_of_ratios": 1.323,
+   "a_over_b": 1.446,
+   "share_a_cheaper": 0.1879,
+   "small_sample": false
+  },
+  {
+   "billing_code": "70553",
+   "service_label": "MRI brain without then with contrast",
+   "billing_class": "professional",
+   "price_component": "professional_component",
+   "setting": "facility",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 9831,
+   "bcbsil_median": 174.74,
+   "umr_median": 153.5,
+   "median_of_ratios": 1.345,
+   "a_over_b": 1.138,
+   "share_a_cheaper": 0.2379,
+   "small_sample": false
+  },
+  {
+   "billing_code": "73721",
+   "service_label": "MRI lower-extremity joint (e.g. knee) without contrast",
+   "billing_class": "professional",
+   "price_component": "global",
+   "setting": "office",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 10711,
+   "bcbsil_median": 499.67,
+   "umr_median": 355.29,
+   "median_of_ratios": 1.379,
+   "a_over_b": 1.406,
+   "share_a_cheaper": 0.2392,
+   "small_sample": false
+  },
+  {
+   "billing_code": "73721",
+   "service_label": "MRI lower-extremity joint (e.g. knee) without contrast",
+   "billing_class": "professional",
+   "price_component": "professional_component",
+   "setting": "facility",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 10693,
+   "bcbsil_median": 157.99,
+   "umr_median": 90.49,
+   "median_of_ratios": 1.926,
+   "a_over_b": 1.746,
+   "share_a_cheaper": 0.0887,
+   "small_sample": false
+  },
+  {
+   "billing_code": "80053",
+   "service_label": "Comprehensive metabolic panel",
+   "billing_class": "professional",
+   "price_component": "global",
+   "setting": "facility",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 6,
+   "bcbsil_median": 3.5,
+   "umr_median": 6.79,
+   "median_of_ratios": 0.515,
+   "a_over_b": 0.515,
+   "share_a_cheaper": 1.0,
+   "small_sample": true
+  },
+  {
+   "billing_code": "80053",
+   "service_label": "Comprehensive metabolic panel",
+   "billing_class": "professional",
+   "price_component": "global",
+   "setting": "office",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 6,
+   "bcbsil_median": 10.56,
+   "umr_median": 10.56,
+   "median_of_ratios": 1.0,
+   "a_over_b": 1.0,
+   "share_a_cheaper": 0.1667,
+   "small_sample": true
+  },
+  {
+   "billing_code": "99213",
+   "service_label": "Office visit, established patient, low complexity",
+   "billing_class": "professional",
+   "price_component": "global",
+   "setting": "facility",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 13299,
+   "bcbsil_median": 63.84,
+   "umr_median": 71.25,
+   "median_of_ratios": 1.144,
+   "a_over_b": 0.896,
+   "share_a_cheaper": 0.377,
+   "small_sample": false
+  },
+  {
+   "billing_code": "99213",
+   "service_label": "Office visit, established patient, low complexity",
+   "billing_class": "professional",
+   "price_component": "global",
+   "setting": "office",
+   "plan_b_name": "UHC-CHOICE-PLUS_P4",
+   "shared_npis": 13299,
+   "bcbsil_median": 103.09,
+   "umr_median": 102.85,
+   "median_of_ratios": 1.28,
+   "a_over_b": 1.002,
+   "share_a_cheaper": 0.3141,
+   "small_sample": false
+  }
+ ],
+ "Q13_service_benchmark_test_build": [
+  {
+   "billing_code": "45378",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "facility",
+   "component_source": "not_split",
+   "provider_groups": 4329,
+   "median": 337.63
+  },
+  {
+   "billing_code": "45378",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "facility",
+   "component_source": "not_split",
+   "provider_groups": 4659,
+   "median": 225.9
+  },
+  {
+   "billing_code": "45378",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "independent_lab",
+   "component_source": "not_split",
+   "provider_groups": 4330,
+   "median": 672.78
+  },
+  {
+   "billing_code": "45378",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "not_split",
+   "provider_groups": 4330,
+   "median": 672.78
+  },
+  {
+   "billing_code": "45378",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "not_split",
+   "provider_groups": 4672,
+   "median": 397.78
+  },
+  {
+   "billing_code": "45378",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "other",
+   "component_source": "not_split",
+   "provider_groups": 4344,
+   "median": 337.63
+  },
+  {
+   "billing_code": "45378",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "other",
+   "component_source": "not_split",
+   "provider_groups": 4835,
+   "median": 230.57
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "facility",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 405.02
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "place_of_service",
+   "provider_groups": 4378,
+   "median": 810.08
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "modifier",
+   "provider_groups": 4798,
+   "median": 409.08
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "other",
+   "component_source": "modifier",
+   "provider_groups": 4768,
+   "median": 407.7
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "bcbsil",
+   "price_component": "professional_component",
+   "setting": "facility",
+   "component_source": "place_of_service",
+   "provider_groups": 4377,
+   "median": 174.74
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "professional_component",
+   "setting": "facility",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 118.05
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "professional_component",
+   "setting": "office",
+   "component_source": "modifier",
+   "provider_groups": 4798,
+   "median": 118.05
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "professional_component",
+   "setting": "other",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 118.05
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "technical_component",
+   "setting": "facility",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 274.4
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "technical_component",
+   "setting": "office",
+   "component_source": "modifier",
+   "provider_groups": 4798,
+   "median": 278.68
+  },
+  {
+   "billing_code": "70553",
+   "payer_code": "uhc",
+   "price_component": "technical_component",
+   "setting": "other",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 274.4
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "facility",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 253.54
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "place_of_service",
+   "provider_groups": 5174,
+   "median": 499.67
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "modifier",
+   "provider_groups": 4798,
+   "median": 255.66
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "other",
+   "component_source": "modifier",
+   "provider_groups": 4768,
+   "median": 254.41
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "bcbsil",
+   "price_component": "professional_component",
+   "setting": "facility",
+   "component_source": "place_of_service",
+   "provider_groups": 5171,
+   "median": 157.99
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "professional_component",
+   "setting": "facility",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 69.85
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "professional_component",
+   "setting": "office",
+   "component_source": "modifier",
+   "provider_groups": 4798,
+   "median": 69.94
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "professional_component",
+   "setting": "other",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 69.85
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "technical_component",
+   "setting": "facility",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 177.33
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "technical_component",
+   "setting": "office",
+   "component_source": "modifier",
+   "provider_groups": 4798,
+   "median": 179.44
+  },
+  {
+   "billing_code": "73721",
+   "payer_code": "uhc",
+   "price_component": "technical_component",
+   "setting": "other",
+   "component_source": "modifier",
+   "provider_groups": 4716,
+   "median": 177.33
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "facility",
+   "component_source": "not_split",
+   "provider_groups": 9561,
+   "median": 3.5
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "facility",
+   "component_source": "not_split",
+   "provider_groups": 8,
+   "median": 6.79
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "independent_lab",
+   "component_source": "not_split",
+   "provider_groups": 9558,
+   "median": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "not_split",
+   "provider_groups": 9558,
+   "median": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "not_split",
+   "provider_groups": 8,
+   "median": 10.56
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "other",
+   "component_source": "not_split",
+   "provider_groups": 9573,
+   "median": 3.5
+  },
+  {
+   "billing_code": "80053",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "other",
+   "component_source": "not_split",
+   "provider_groups": 4836,
+   "median": 6.1
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "facility",
+   "component_source": "not_split",
+   "provider_groups": 12272,
+   "median": 63.84
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "facility",
+   "component_source": "not_split",
+   "provider_groups": 4506,
+   "median": 53.01
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "independent_lab",
+   "component_source": "not_split",
+   "provider_groups": 12273,
+   "median": 103.09
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "not_split",
+   "provider_groups": 12273,
+   "median": 103.09
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "office",
+   "component_source": "not_split",
+   "provider_groups": 4506,
+   "median": 76.52
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "bcbsil",
+   "price_component": "global",
+   "setting": "other",
+   "component_source": "not_split",
+   "provider_groups": 12280,
+   "median": 63.84
+  },
+  {
+   "billing_code": "99213",
+   "payer_code": "uhc",
+   "price_component": "global",
+   "setting": "other",
+   "component_source": "not_split",
+   "provider_groups": 5403,
+   "median": 57.0
+  }
+ ],
+ "Q14_serve_test_build_info": {
+  "built_at": "2026-12-11 14:46:57.271",
+  "fact_rows": 79835679,
+  "payers": 2,
+  "plans": 3,
+  "plan_releases": 3,
+  "npis_with_attrs": 1706149,
+  "chicago_npis": 36474,
+  "chicago_available": "TRUE",
+  "cross_payer_available": "TRUE",
+  "release_change_available": "FALSE",
+  "split_services": 2,
+  "unresolved_component_rows": 424817
+ },
+ "Q14_verify_checks": [
+  {
+   "id": "B1",
+   "check_name": "SERVE_BUILD has one row and its fact_rows = MART",
+   "expected": "1 row, 79835679",
+   "actual": "1 row, 79835679",
+   "result": "PASS"
+  },
+  {
+   "id": "C1",
+   "check_name": "COVERAGE fact rows = MART fact rows",
+   "expected": "79835679",
+   "actual": "79835679",
+   "result": "PASS"
+  },
+  {
+   "id": "C2",
+   "check_name": "COVERAGE comparable rows = MART comparable rows",
+   "expected": "79835640",
+   "actual": "79835640",
+   "result": "PASS"
+  },
+  {
+   "id": "C3",
+   "check_name": "Plans without exactly one latest release in COVERAGE",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "P1",
+   "check_name": "PROVIDER_LOOKUP NPIs that are not current Chicago NPIs",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "P2",
+   "check_name": "Duplicate PROVIDER_LOOKUP keys (plan, code, class, component, setting, npi)",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "P3",
+   "check_name": "ZIP partitions whose rank does not start at 1",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "P4",
+   "check_name": "Provider rates <= 0 or outside their min/max, bad percentiles",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "R1",
+   "check_name": "RELEASE_CHANGE rows whose counts do not balance",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "R2",
+   "check_name": "RELEASE_CHANGE cur_rows <> comparable MART rows of that release",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "S1",
+   "check_name": "SERVICE_BENCHMARK national groups = distinct eligible groups in MART",
+   "expected": "9557318",
+   "actual": "9557318",
+   "result": "PASS"
+  },
+  {
+   "id": "S2",
+   "check_name": "SERVICE_BENCHMARK national fact rows = eligible MART fact rows",
+   "expected": "79314141",
+   "actual": "79314141",
+   "result": "PASS"
+  },
+  {
+   "id": "S3",
+   "check_name": "Percentiles out of order (min<=p10<=p25<=median<=p75<=p90<=max)",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "S4",
+   "check_name": "Duplicate SERVICE_BENCHMARK keys",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "S5",
+   "check_name": "Chicago rows not a subset of national",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "S6",
+   "check_name": "Chicago benchmark rows exist when Chicago NPIs exist",
+   "expected": "> 0",
+   "actual": "77",
+   "result": "PASS"
+  },
+  {
+   "id": "T1",
+   "check_name": "SERVE rows with an unknown or unresolved price component",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "T2",
+   "check_name": "Payer x code tagged both by modifier and by place of service",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "T3",
+   "check_name": "Unresolved-component rows = SERVE_BUILD count",
+   "expected": "424817",
+   "actual": "424817",
+   "result": "PASS"
+  },
+  {
+   "id": "X1",
+   "check_name": "CROSS_PAYER shared NPIs > NPIs priced by either plan",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "X2",
+   "check_name": "CROSS_PAYER cheaper/cheaper/same shares do not sum to 1",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "X3",
+   "check_name": "CROSS_PAYER rows where plan A does not sort before plan B",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "X4",
+   "check_name": "CROSS_PAYER rows on setting other or an unresolved component",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "X5",
+   "check_name": "CROSS_PAYER small_sample <> (shared_npis < 30)",
+   "expected": "0",
+   "actual": "0",
+   "result": "PASS"
+  },
+  {
+   "id": "K1",
+   "check_name": "Plans in MART",
+   "expected": "",
+   "actual": "3",
+   "result": "INFO"
+  },
+  {
+   "id": "K2",
+   "check_name": "SERVICE_BENCHMARK rows",
+   "expected": "",
+   "actual": "185",
+   "result": "INFO"
+  },
+  {
+   "id": "K3",
+   "check_name": "PROVIDER_LOOKUP rows / distinct Chicago NPIs",
+   "expected": "",
+   "actual": "977141 / 36420",
+   "result": "INFO"
+  },
+  {
+   "id": "K4",
+   "check_name": "CROSS_PAYER rows (0 until a second payer is loaded)",
+   "expected": "",
+   "actual": "40",
+   "result": "INFO"
+  },
+  {
+   "id": "K4b",
+   "check_name": "CROSS_PAYER rows flagged small_sample (< 30 shared NPIs)",
+   "expected": "",
+   "actual": "4",
+   "result": "INFO"
+  },
+  {
+   "id": "K5",
+   "check_name": "RELEASE_CHANGE rows (0 until a plan has two releases)",
+   "expected": "",
+   "actual": "0",
+   "result": "INFO"
+  },
+  {
+   "id": "K6",
+   "check_name": "Chicago data available to app / MCP",
+   "expected": "",
+   "actual": "true",
+   "result": "INFO"
+  },
+  {
+   "id": "K7",
+   "check_name": "Services split into 26/TC by at least one payer / unresolved rows left out",
+   "expected": "",
+   "actual": "2 / 424817",
+   "result": "INFO"
+  }
+ ]
+}

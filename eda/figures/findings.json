@@ -1,0 +1,73 @@
+{
+  "rows": 489566,
+  "rows_without_provider_group": 0,
+  "share_no_expiration_9999": 1.0,
+  "decode_ratio": 20.0,
+  "billing_code_items_scanned": 18008,
+  "billing_code_items_kept": 5,
+  "parse_mb_per_s": 15.72,
+  "core_days_for_6tb": 88.4,
+  "rows_by_service": {
+    "MRI brain": 174597,
+    "MRI knee": 174596,
+    "Colonoscopy": 60922,
+    "Office visit": 58322,
+    "Metabolic panel": 21129
+  },
+  "share_comparable": 1.0,
+  "share_with_modifier": 0.474,
+  "share_pos_custom_cstm": 0.0546,
+  "pos_explode_factor": 8.4,
+  "grain_keys": 489566,
+  "exact_duplicate_rows": 0,
+  "grain_keys_with_conflicting_rates": 0,
+  "dispersion_professional_no_modifier": {
+    "MRI brain": {
+      "groups": 20859,
+      "p10": 302.54,
+      "median": 486.14,
+      "p90": 1151.89,
+      "p90_over_p10": 3.81
+    },
+    "Colonoscopy": {
+      "groups": 20827,
+      "p10": 296.12,
+      "median": 420.03,
+      "p90": 710.26,
+      "p90_over_p10": 2.4
+    },
+    "MRI knee": {
+      "groups": 20858,
+      "p10": 190.48,
+      "median": 302.49,
+      "p90": 631.34,
+      "p90_over_p10": 3.31
+    },
+    "Office visit": {
+      "groups": 20912,
+      "p10": 53.64,
+      "median": 76.15,
+      "p90": 133.52,
+      "p90_over_p10": 2.49
+    },
+    "Metabolic panel": {
+      "groups": 20985,
+      "p10": 4.44,
+      "median": 6.29,
+      "p90": 9.6,
+      "p90_over_p10": 2.16
+    }
+  },
+  "mri_group_jaccard": 1.0,
+  "mri_knee_over_brain_median_ratio": 0.626,
+  "mri_knee_over_brain_p10_p90": [
+    0.567,
+    0.657
+  ],
+  "groups_id_tin_pairs": 148525,
+  "distinct_tins": 123123,
+  "distinct_npis": 723759,
+  "npis_per_group_median": 1.0,
+  "npis_per_group_max": 3992,
+  "npis_in_multiple_groups": 86489
+}
