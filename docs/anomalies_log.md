@@ -28,7 +28,7 @@ service" differently — reversed a headline finding. Part 3 lists what is still
 | P8 | BlueCard | 98 % of files behind BCBSIL employer indexes belong to other Blue plans | Keep files whose `reporting_entity_name` is BCBS of Illinois | Done |
 | P9 | Filename date ≠ internal date | HCA / Children's: 2026-11-01 vs 2026-12-01; BCBSIL "2026-12" files dated 2026-11-02 | Keep both, flag `date_mismatch`; release = filename date | Done |
 | P10 | Non-dollar and conflicting rates | Percentage-of-charge rows; 61,475 grain rows (0.21 %) with two rates | `is_comparable = FALSE`; lowest kept, `has_rate_conflict = TRUE` | Done |
-| P11 | TIN formats differ by payer | BCBSIL `01-0636277` vs UHC `010636277` | Normalise TINs to digits before hashing | On `feature/snowflake-multi-payer`, not merged |
+| P11 | TIN formats differ by payer | BCBSIL `01-0636277` vs UHC `010636277` | Normalise TINs to digits before hashing | Merged (PR #7); provider-group keys change on the next reload |
 | P12 | NPPES coverage gap for one payer | First NPPES pass took NPIs from `silver/uhc/*` only: 1,626,206 of 1,626,244 found, but the D1 coverage check showed BCBSIL NPIs only 48 % covered | Second pass on the 81,078 BCBSIL-only NPIs (81,043 found); `load_provider_attrs.sql` D1–D3 checks | Done: 1,707,249 of 1,707,284 current NPIs with attributes (99.998 %), 36,474 Chicago, 35 not found (31 deactivated, 4 malformed), 0 SCD2 violations (PR #8) |
 | A1 | **Insurers encode the price component differently** | UMR: modifiers `26` (read) / `TC` (scan); BCBSIL: no modifiers, price varies by place of service. Naive BCBSIL ÷ UMR for MRI = **0.38**; README said 0.82 | `price_component` + `setting` on every SERVE price; pair like with like | Fixed (develop_kevinz 5fdefe8) |
 | A2 | First fix attempt was circular | Classifying each NPI by the nearer UMR price: 84 % "read", ratio 1.28 | Rejected: it classifies with the price it is then compared to | Lesson |
@@ -202,7 +202,7 @@ can compare, and is cheaper at only 9–38 % of shared providers. The original "
    `DROP SCHEMA HEALTH_PRICE.SERVE_TEST`. Re-run Q12; the README table should not move.
 2. **A11 / A12.** README §8.4 (networks) and §8.2 (dispersion) still pool components or
    settings; redo them from `SERVE.SERVICE_BENCHMARK` filtered by component and setting.
-3. **P11.** Merge `feature/snowflake-multi-payer`, reload, re-run Q12.
+3. **P11.** Merged (PR #7). If MART is reloaded with it, re-run Q12; pairing is by NPI, so ratios should barely move.
 4. **Release change.** `SERVE.RELEASE_CHANGE` is empty (each plan has one loaded release);
    README §8.6 needs the Dec Choice-Plus_8 load.
 
