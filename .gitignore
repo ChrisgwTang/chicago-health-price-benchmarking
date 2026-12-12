@@ -22,3 +22,4 @@ __pycache__/
 # OS / Office
 .DS_Store
 ~$*
+logs/

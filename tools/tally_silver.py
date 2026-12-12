@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import subprocess
 
 
@@ -63,6 +64,7 @@ def main() -> None:
               "check one with: gcloud storage cat <path>")
 
     if a.csv:
+        os.makedirs(os.path.dirname(a.csv) or ".", exist_ok=True)
         with open(a.csv, "w", newline="") as f:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
