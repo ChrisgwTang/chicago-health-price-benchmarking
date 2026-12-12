@@ -30,3 +30,8 @@ Silver side: `rates.csv` re-read from the bucket (row count, exact decimal sum).
 | silver_rows / oltp_rows | integer | Rows in `rates.csv` / rows in `tic.negotiated_rate` |
 | silver_sum_cents / oltp_sum_cents | integer | Sum of `negotiated_rate` × 100, rounded half up |
 | match | boolean | Both rows and sums equal |
+
+## mcp_compare_payers_answer.md
+
+One recorded Claude Code answer over the MCP server (question, tool called, verbatim answer),
+with the numbers checked against `SERVE.CROSS_PAYER`. Text, not a dataset.
