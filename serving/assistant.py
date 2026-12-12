@@ -23,7 +23,7 @@ MAX_TOKENS = 1500
 MAX_RESULT_CHARS = 60_000      # keep one tool result well inside the context window
 
 _CODE = {"type": "string", "enum": list(queries.SERVICES),
-         "description": "CPT code: " + "; ".join(f"{c} = {l}" for c, l in queries.SERVICES.items())}
+         "description": "CPT code: " + "; ".join(f"{c} = {label}" for c, label in queries.SERVICES.items())}
 _CLASS = {"type": "string", "enum": list(queries.BILLING_CLASSES),
           "description": "professional (physician claim) or institutional (facility claim); never mixed"}
 _COMPONENT = {"type": "string", "enum": list(queries.PRICE_COMPONENTS),

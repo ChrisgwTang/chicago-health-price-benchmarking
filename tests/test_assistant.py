@@ -5,8 +5,6 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace as NS
 
-import pytest
-
 from serving import assistant, queries
 
 

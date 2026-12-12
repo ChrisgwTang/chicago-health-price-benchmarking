@@ -20,7 +20,7 @@
 ![Streamlit](https://img.shields.io/badge/Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)
 ![Claude + MCP](https://img.shields.io/badge/Claude_+_MCP-8B5CF6?style=for-the-badge&logo=anthropic&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white)
-[![CI](https://github.com/ChrisgwTang/chicago-health-price-benchmarking/actions/workflows/ci.yml/badge.svg)](https://github.com/ChrisgwTang/chicago-health-price-benchmarking/actions/workflows/ci.yml)
+[![CI/CD](https://github.com/ChrisgwTang/chicago-health-price-benchmarking/actions/workflows/ci.yml/badge.svg)](https://github.com/ChrisgwTang/chicago-health-price-benchmarking/actions/workflows/ci.yml)
 
 **Can a self-funded employer or employee tell whether published negotiated rates for routine outpatient care in Chicago are competitive across insurers, networks and facilities?**
 
@@ -744,6 +744,18 @@ streamlit run app/app.py
 # MCP: add mcp_server/server.py to Claude Desktop (config in §9)
 ```
 
+### CI/CD (GitHub Actions, `.github/workflows/ci.yml`)
+
+```mermaid
+flowchart LR
+  L["Lint<br/>ruff"] --> T["Test<br/>pytest: parser, OLTP, SERVE queries,<br/>MCP tools, Ask Claude, every Streamlit page"]
+  T --> B["Build<br/>Docker image, tests inside it,<br/>push to ghcr.io on every push"]
+  B --> S["Smoke test<br/>app container healthy,<br/>MCP server loads 5 read-only tools"]
+  S --> R["Release<br/>on a v* tag: GitHub Release<br/>+ versioned image"]
+```
+
+Runs on every push and pull request to `develop` and `main`. No project secrets are involved: the image is published with the workflow's own token as `ghcr.io/chrisgwtang/chicago-health-prices` (`:sha-<commit>`, `:develop`, `:main` / `:latest`, `:v*`), and Snowflake / Cloud SQL / Anthropic credentials are supplied at run time from `.env` (`docker run -p 8501:8501 --env-file .env ghcr.io/chrisgwtang/chicago-health-prices:latest`). Cloud deployment (Cloud Run with Secret Manager) is a next step (§12).
+
 Runbooks: [docs/ingest_runbook.md](docs/ingest_runbook.md), [docs/ops_sql_runbook.md](docs/ops_sql_runbook.md). Data dictionaries for every table: [docs/data_dictionary/](docs/data_dictionary/).
 
 **Cost.** Built entirely on free-trial credits: parse VMs are deleted after each run, Cloud SQL is stopped when idle, raw objects expire after 45 days, and the Snowflake warehouse auto-suspends after 60 s.
@@ -786,6 +798,8 @@ chicago-health-price-benchmarking/
 **Next steps**
 
 - **Monthly automation:** Cloud Scheduler → a Docker image of the parser on Cloud Run Jobs → `COPY INTO` → `verify.sql` alerts. UHC moves to quarterly publication in 2027, which the same schedule absorbs.
+- **Cloud deployment:** add Deploy dev → Deploy prod (manual approval) jobs that run the published `ghcr.io` image on Cloud Run, with the read-only Snowflake credential in Secret Manager.
+- **Ask Claude for everyone:** the in-app page already uses the same read-only tools as the MCP server; a hosted deployment would let users without Claude Desktop ask questions.
 - **Parse once per price table:** fingerprint files before parsing; most employer files repeat their network's table, so most of the compute can be skipped.
 - **More payers:** each new payer is a source adapter and a row in `DIM_PAYER`, not a redesign.
 
